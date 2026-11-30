@@ -11,8 +11,7 @@
           son BVT durumu ve endeksi), gateway'ler, kullanıcılar (mevcut şifreleriyle) ve isteğe bağlı eski okuma geçmişi
           <strong><%= req.org.name %></strong> kurumuna aktarılır. Aynı dosya tekrar yüklenirse kayıtlar güncellenir, çoğaltılmaz.
         </p>
-        <form method="post" action="/admin/legacy-import?_csrf=<%= encodeURIComponent(req.csrf) %>" enctype="multipart/form-data"
-              data-confirm="Aktarım başlatılsın mı? Büyük dosyalarda yükleme birkaç dakika sürebilir.">
+        <form id="legacyForm">
           <div class="mb-3">
             <label class="form-label">Bu tarihten eski "son veri"ler geçersiz sayılsın</label>
             <input type="date" name="read_since" class="form-control" value="2026-11-04">
@@ -29,12 +28,17 @@
           </div>
           <button class="btn btn-primary"><i class="bi bi-upload me-1"></i>Yükle ve aktar</button>
         </form>
+        <div id="upBox" class="mt-3 d-none">
+          <div class="progress" style="height: 22px"><div id="upBar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%">0%</div></div>
+          <div id="upMsg" class="small text-body-secondary mt-1"></div>
+          <div class="small text-body-secondary">Yükleme bitene kadar bu sayfayı kapatmayın.</div>
+        </div>
       </div>
     </div>
     <div class="alert alert-info small mt-3">
       <i class="bi bi-lightbulb me-1"></i>
-      Dosyayı sıkıştırmak yüklemeyi ~6 kat hızlandırır: Windows'ta 7-Zip ile "gzip" biçiminde, Linux/Mac'te
-      <code>gzip -k loramalatya.sql</code>. Aktarım sonrası BVT bağlayıcısı <strong>kapalı</strong> oluşturulur;
+      .sql dosyası tarayıcıda otomatik sıkıştırılıp (~10 kat küçülür) küçük parçalar halinde gönderilir;
+      büyük dosyalarda da bağlantı kopmaz. Aktarım sonrası BVT bağlayıcısı <strong>kapalı</strong> oluşturulur;
       <a href="/integrations">Entegrasyonlar</a> sayfasından token girip açın.
     </div>
   </div>
@@ -43,7 +47,7 @@
       <div class="card-header d-flex justify-content-between"><span>Aktarım geçmişi</span><a href="/admin/legacy-import" class="small">Yenile</a></div>
       <ul class="list-group list-group-flush">
         <% for (const r of runs) { %>
-          <li class="list-group-item small">
+          <li class="list-group-item small" data-running="<%= r.status === 'running' ? 1 : 0 %>">
             <div class="d-flex justify-content-between">
               <span class="badge text-bg-<%= r.status === 'ok' ? 'success' : r.status === 'error' ? 'danger' : 'warning' %>"><%= r.status === 'running' ? 'çalışıyor' : r.status %></span>
               <span class="text-body-secondary"><%= h.fmtDate(r.started_at) %><%= r.finished_at ? ' → ' + h.fmtDate(r.finished_at) : '' %></span>

@@ -25,6 +25,13 @@ npm run job -- consumption.backfill 400     # geçmiş için günlük tüketimi 
 
 Coolify'da: *app* servisi → **Terminal** → dosyayı `/app/imports/` altına koyup aynı komut.
 
+## KML (MAKS bina / numarataj)
+
+**Konumlar → KML yükle.** Bina KML'i (çokgenli) binaları oluşturur ya da günceller; numarataj KML'i (noktalı)
+binalara dış kapı numaralarını ve UAVT kodlarını ekler. Eşleştirme KML'deki `id` ile binanın koduna göre yapılır;
+eski panelden aktarılan binalar aynı kodu taşıdığı için tekrar eklenmez, yalnızca dış hatları güncellenir.
+Sıra: önce eski sistem dökümü (varsa), sonra bina KML'leri, en son numarataj KML'i.
+
 ## Eşleme
 
 | Eski tablo / alan | Yeni karşılığı |

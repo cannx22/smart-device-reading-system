@@ -1,0 +1,65 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1><i class="bi bi-file-earmark-arrow-up me-2"></i>KML yükle</h1>
+  <a href="/locations" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Konumlar</a>
+</div>
+
+<% if (result) { %>
+<div class="alert alert-success">
+  <div class="fw-semibold mb-1"><i class="bi bi-check-circle me-1"></i><%= result.file %> yüklendi</div>
+  <div class="small">
+    <%= h.num(result.placemarks) %> kayıt okundu ·
+    <strong><%= h.num(result.created) %></strong> yeni bina ·
+    <strong><%= h.num(result.updated) %></strong> bina güncellendi
+    <% if (result.addresses || result.not_found) { %> · <strong><%= h.num(result.addresses) %></strong> binaya kapı no eklendi<% } %>
+    <% if (result.not_found) { %> · <%= h.num(result.not_found) %> numarataj kaydının binası bulunamadı (önce bina KML'ini yükleyin)<% } %>
+    <% if (result.skipped) { %> · <%= h.num(result.skipped) %> kayıt kimliksiz olduğu için atlandı<% } %>
+  </div>
+  <a href="/locations/<%= result.parent_id %>" class="btn btn-sm btn-success mt-2">Bölgeyi aç</a>
+  <a href="/map" class="btn btn-sm btn-outline-success mt-2">Haritada gör</a>
+</div>
+<% } %>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-body">
+        <form method="post" action="/locations/kml-import?_csrf=<%= encodeURIComponent(req.csrf) %>" enctype="multipart/form-data">
+          <div class="mb-3">
+            <label class="form-label">Yeni binalar hangi bölgeye eklensin?</label>
+            <select name="parent_id" class="form-select">
+              <option value="">— seçin —</option>
+              <% for (const r of regions) { %><option value="<%= r.id %>"><%= h.LOCATION_KIND_LABELS[r.kind] %>: <%= r.name %></option><% } %>
+            </select>
+            <div class="form-text">ya da yeni bir bölge oluşturun:</div>
+            <input type="text" name="new_region" class="form-control mt-1" placeholder="Yeni bölge adı (ör. Yeşilyurt)">
+          </div>
+          <!-- Dosya alanı en sonda: önceki alanlar sunucuya dosyadan önce ulaşır -->
+          <div class="mb-3">
+            <label class="form-label">KML dosyası</label>
+            <input type="file" name="file" class="form-control" accept=".kml" required>
+          </div>
+          <button class="btn btn-primary"><i class="bi bi-upload me-1"></i>Yükle</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header">Nasıl çalışır?</div>
+      <div class="card-body small">
+        <ul class="mb-0">
+          <li><strong>Bina KML'i</strong> (MAKS bina, çokgenli): her kayıt bir bina olur; dış hattı haritada çizilir.
+              KML'deki <code>id</code> (yoksa <code>code</code>) binanın kodu olur.</li>
+          <li>Aynı kodlu bina zaten varsa (ör. eski panelden aktarılmışsa) <strong>yeniden eklenmez</strong>;
+              yalnızca adı, konumu ve dış hattı güncellenir. Bölgesi, daireleri, sayaçları ve montaj durumu korunur.</li>
+          <li><strong>Numarataj KML'i</strong> (noktalı): <code>Building_Id</code> ile bulunan binaya dış kapı numaraları ve UAVT kodları eklenir.
+              Önce bina KML'ini, sonra numarataj KML'ini yükleyin.</li>
+          <li>Ad kuralı: <em>Bina Adı</em> → <em>Blok (building_block)</em> → <em>Bina #kod</em>.</li>
+          <li>Daireler KML'den gelmez; bina sayfasındaki <em>Toplu daire ekle</em> ile oluşturulur.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

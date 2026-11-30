@@ -26,6 +26,7 @@ import ingestRoutes from './routes/ingest.js';
 import apiRoutes from './routes/api.js';
 import legacyImportRoutes from './routes/legacy-import.js';
 import docsRoutes from './routes/docs.js';
+import kmlImportRoutes from './routes/kml-import.js';
 
 export async function buildApp({ logger = true } = {}) {
     const app = Fastify({
@@ -90,6 +91,7 @@ export async function buildApp({ logger = true } = {}) {
     await app.register(ingestRoutes);
     await app.register(legacyImportRoutes);
     await app.register(docsRoutes);
+    await app.register(kmlImportRoutes);
     await app.register(apiRoutes, { prefix: '/api/v1' });
 
     app.setNotFoundHandler((req, reply) => {

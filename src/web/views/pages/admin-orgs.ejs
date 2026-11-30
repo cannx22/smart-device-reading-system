@@ -1,0 +1,50 @@
+<%- include('../partials/head') %>
+<%- include('../partials/admin-tabs') %>
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="card-header">Kurumlar (belediye / su idaresi)</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Ad</th><th>Kısa ad</th><th class="text-end">Kullanıcı</th><th class="text-end">Cihaz</th><th>Oluşturma</th><th></th></tr></thead>
+          <tbody>
+          <% for (const o of orgs) { %>
+            <tr class="<%= o.active ? '' : 'opacity-50' %>">
+              <td class="fw-semibold"><%= o.name %> <% if (!o.active) { %><span class="badge text-bg-secondary">pasif</span><% } %></td>
+              <td class="mono small"><%= o.slug %></td>
+              <td class="text-end"><%= h.num(o.users) %></td>
+              <td class="text-end"><%= h.num(o.devices) %></td>
+              <td class="small"><%= h.fmtDate(o.created_at, false) %></td>
+              <td class="text-end">
+                <form method="post" action="/admin/orgs/<%= o.id %>/active" data-confirm="<%= o.active ? 'Kurum pasifleştirilsin mi? Kullanıcıları erişemez, veri alımı sürer.' : 'Kurum aktifleştirilsin mi?' %>">
+                  <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                  <button class="btn btn-sm btn-outline-<%= o.active ? 'warning' : 'success' %>"><%= o.active ? 'Pasifleştir' : 'Aktifleştir' %></button></form>
+              </td>
+            </tr>
+          <% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-header">Yeni kurum</div>
+      <div class="card-body">
+        <form method="post" action="/admin/orgs">
+          <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+          <div class="mb-2"><label class="form-label small fw-semibold">Kurum adı *</label><input name="name" class="form-control" required placeholder="ör. Elazığ Belediyesi Su İdaresi"></div>
+          <div class="mb-3"><label class="form-label small fw-semibold">Kısa ad (slug) *</label><input name="slug" class="form-control font-monospace" required pattern="[a-z0-9-]{2,40}" placeholder="elazig"></div>
+          <h3 class="h6 mt-3">İlk yönetici <span class="small text-body-secondary fw-normal">(isteğe bağlı)</span></h3>
+          <div class="mb-2"><label class="form-label small fw-semibold">Kullanıcı adı</label><input name="admin_username" class="form-control" autocomplete="off">
+            <div class="form-text">Var olan bir kullanıcıysa kuruma yönetici olarak eklenir.</div></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Ad soyad</label><input name="admin_full_name" class="form-control"></div>
+          <div class="mb-3"><label class="form-label small fw-semibold">Şifre (yeni kullanıcı için)</label><input name="admin_password" type="password" class="form-control" minlength="8" autocomplete="new-password"></div>
+          <button class="btn btn-primary w-100">Kurumu oluştur</button>
+          <div class="form-text">Varsayılan alarm kuralları (veri yok, gece tüketimi, basınç, pil, klor) otomatik eklenir.</div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

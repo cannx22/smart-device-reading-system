@@ -1,0 +1,97 @@
+# ═══════════════════════════════════════════════════════════════════════
+# SDRS — Coolify (Docker Compose build pack) için hazır.
+#
+# Coolify'ın özel değişkenleri:
+#   SERVICE_FQDN_APP_3000      → "app" servisine otomatik alan adı verir, 3000 portuna yönlendirir
+#   SERVICE_URL_APP            → o alan adının https:// ile tam adresi
+#   SERVICE_USER_* / SERVICE_PASSWORD_* / SERVICE_BASE64_64_*  → ilk kurulumda rastgele üretilir,
+#                                Coolify > Environment Variables ekranında görünür
+# Kurulum rehberi: docs/KURULUM-COOLIFY.md
+# ═══════════════════════════════════════════════════════════════════════
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      - SERVICE_FQDN_APP_3000
+      - PUBLIC_URL=${SERVICE_URL_APP}
+      - NODE_ENV=production
+      - DATABASE_URL=postgres://${SERVICE_USER_POSTGRES}:${SERVICE_PASSWORD_POSTGRES}@db:5432/${POSTGRES_DB:-sdrs}
+      - APP_SECRET=${SERVICE_BASE64_64_APPSECRET}
+      # Boş = otomatik (adres https ise güvenli çerez)
+      - COOKIE_SECURE=${COOKIE_SECURE:-}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${SERVICE_PASSWORD_ADMIN}
+      - ADMIN_ORG_SLUG=${ADMIN_ORG_SLUG:-malatya}
+      - ADMIN_ORG_NAME=${ADMIN_ORG_NAME:-Malatya Su İdaresi}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - imports:/app/imports
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  worker:
+    build: .
+    command: ["node", "src/worker.js"]
+    restart: unless-stopped
+    environment:
+      - PUBLIC_URL=${SERVICE_URL_APP}
+      - NODE_ENV=production
+      - DATABASE_URL=postgres://${SERVICE_USER_POSTGRES}:${SERVICE_PASSWORD_POSTGRES}@db:5432/${POSTGRES_DB:-sdrs}
+      - APP_SECRET=${SERVICE_BASE64_64_APPSECRET}
+      - MQTT_URL=mqtt://mqtt:1883
+      - MQTT_USERNAME=${SERVICE_USER_MQTT}
+      - MQTT_PASSWORD=${SERVICE_PASSWORD_MQTT}
+      - UDP_PORT=${UDP_PORT:-5683}
+      - RAW_RETENTION_DAYS=${RAW_RETENTION_DAYS:-30}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    ports:
+      # NB-IoT cihazlarının UDP ile doğrudan ulaşması için (Coolify proxy'si UDP taşımaz)
+      - "${UDP_PORT:-5683}:${UDP_PORT:-5683}/udp"
+    depends_on:
+      db:
+        condition: service_healthy
+      mqtt:
+        condition: service_started
+    healthcheck:
+      disable: true
+
+  db:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${SERVICE_USER_POSTGRES}
+      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_POSTGRES}
+      - POSTGRES_DB=${POSTGRES_DB:-sdrs}
+      - TZ=Europe/Istanbul
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mqtt:
+    build: ./docker/mosquitto
+    restart: unless-stopped
+    environment:
+      - MQTT_USERNAME=${SERVICE_USER_MQTT}
+      - MQTT_PASSWORD=${SERVICE_PASSWORD_MQTT}
+    ports:
+      # Sahadaki gateway / cihazların MQTT ile bağlanması için. Gerekmiyorsa bu satırları silin.
+      - "${MQTT_PORT:-1883}:1883"
+    volumes:
+      - mqttdata:/mosquitto/data
+
+volumes:
+  pgdata:
+  mqttdata:
+  imports:

@@ -1,0 +1,94 @@
+<%- include('../partials/head') %>
+<%- include('../partials/admin-tabs') %>
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="card-header">Kurum üyeleri <span class="badge text-bg-light border"><%= users.length %></span></div>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+          <thead><tr><th>Kullanıcı</th><th>Rol</th><th>Son giriş</th><th class="text-end">İşlemler</th></tr></thead>
+          <tbody>
+          <% for (const u of users) { %>
+            <tr class="<%= u.active ? '' : 'opacity-50' %>">
+              <td>
+                <div class="fw-semibold"><%= u.full_name || u.username %>
+                  <% if (u.is_superadmin) { %><span class="badge text-bg-dark ms-1">platform</span><% } %>
+                  <% if (!u.active) { %><span class="badge text-bg-secondary ms-1">pasif</span><% } %></div>
+                <div class="small text-body-secondary"><%= u.username %><%= u.email ? ' · ' + u.email : '' %></div>
+              </td>
+              <td>
+                <form method="post" action="/admin/users/<%= u.id %>/role" class="d-flex gap-1">
+                  <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                  <select name="role" class="form-select form-select-sm" style="width: auto" onchange="this.form.submit()">
+                    <% for (const r of ROLES) { %><option value="<%= r %>" <%= u.role === r ? 'selected' : '' %>><%= ROLE_LABELS[r] %></option><% } %>
+                  </select>
+                </form>
+              </td>
+              <td class="small"><%= h.ago(u.last_login_at) %></td>
+              <td class="text-end text-nowrap">
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#pw<%= u.id %>" title="Şifre belirle"><i class="bi bi-key"></i></button>
+                <% if (req.user.is_superadmin && u.id !== req.user.id) { %>
+                  <form method="post" action="/admin/users/<%= u.id %>/active" class="d-inline" data-confirm="<%= u.active ? 'Hesap pasifleştirilsin mi? Kullanıcı hiçbir kuruma giriş yapamaz.' : 'Hesap aktifleştirilsin mi?' %>">
+                    <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                    <button class="btn btn-sm btn-outline-warning" title="<%= u.active ? 'Pasifleştir' : 'Aktifleştir' %>"><i class="bi bi-<%= u.active ? 'pause-circle' : 'play-circle' %>"></i></button></form>
+                <% } %>
+                <% if (u.id !== req.user.id) { %>
+                  <form method="post" action="/admin/users/<%= u.id %>/remove" class="d-inline" data-confirm="<%= u.username %> bu kurumdan çıkarılsın mı?">
+                    <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                    <button class="btn btn-sm btn-outline-danger" title="Kurumdan çıkar"><i class="bi bi-person-dash"></i></button></form>
+                <% } %>
+              </td>
+            </tr>
+            <tr class="collapse" id="pw<%= u.id %>"><td colspan="4">
+              <form method="post" action="/admin/users/<%= u.id %>/password" class="d-flex gap-2 align-items-center py-1">
+                <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                <input type="password" name="password" class="form-control form-control-sm" style="max-width: 260px" minlength="8" required placeholder="Yeni şifre (en az 8)" autocomplete="new-password">
+                <button class="btn btn-sm btn-primary">Şifreyi belirle</button>
+              </form>
+            </td></tr>
+          <% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-header">Kullanıcı ekle</div>
+      <div class="card-body">
+        <form method="post" action="/admin/users">
+          <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+          <div class="btn-group w-100 mb-3" role="group">
+            <input type="radio" class="btn-check" name="mode" id="mNew" value="new" checked>
+            <label class="btn btn-outline-primary btn-sm" for="mNew">Yeni kullanıcı</label>
+            <input type="radio" class="btn-check" name="mode" id="mEx" value="existing">
+            <label class="btn btn-outline-primary btn-sm" for="mEx">Var olan kullanıcı</label>
+          </div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Kullanıcı adı *</label>
+            <input name="username" class="form-control" required pattern="[a-zA-Z0-9._@-]{3,60}" autocomplete="off"></div>
+          <div class="new-only">
+            <div class="mb-2"><label class="form-label small fw-semibold">Ad soyad</label><input name="full_name" class="form-control"></div>
+            <div class="mb-2"><label class="form-label small fw-semibold">E-posta</label><input name="email" type="email" class="form-control"></div>
+            <div class="mb-2"><label class="form-label small fw-semibold">Şifre * <span class="fw-normal text-body-secondary">(en az 8)</span></label>
+              <input name="password" type="password" class="form-control" minlength="8" autocomplete="new-password"></div>
+          </div>
+          <div class="mb-3"><label class="form-label small fw-semibold">Rol</label>
+            <select name="role" class="form-select">
+              <% for (const r of ROLES) { %><option value="<%= r %>" <%= r === 'technician' ? 'selected' : '' %>><%= ROLE_LABELS[r] %></option><% } %>
+            </select>
+            <div class="form-text">Yönetici: her şey · Operatör: cihaz/konum/alarm/rapor · Teknisyen: saha montajı · İzleyici: yalnızca görür.</div>
+          </div>
+          <button class="btn btn-primary w-100"><i class="bi bi-person-plus me-1"></i>Ekle</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var f = function () { var ex = document.getElementById('mEx').checked;
+    document.querySelectorAll('.new-only').forEach(function (e) { e.style.display = ex ? 'none' : ''; }); };
+  document.getElementById('mNew').addEventListener('change', f); document.getElementById('mEx').addEventListener('change', f);
+})();
+</script>
+<%- include('../partials/foot') %>

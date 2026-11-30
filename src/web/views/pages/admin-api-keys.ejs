@@ -1,0 +1,63 @@
+<%- include('../partials/head') %>
+<%- include('../partials/admin-tabs') %>
+<% const SCOPES = { read: 'Okuma (cihaz, ölçüm, alarm sorgulama)', write: 'Yazma (cihaz oluşturma/güncelleme, ölçüm gönderme)', ingest: 'Veri gönderme (ölçüm)' }; %>
+<% if (newKey) { %>
+  <div class="alert alert-warning">
+    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>"<%= newKey.name %>" anahtarı oluşturuldu — yalnızca şimdi gösteriliyor, kopyalayın:</div>
+    <div class="input-group">
+      <input class="form-control font-monospace" id="newKey" value="<%= newKey.key %>" readonly>
+      <button class="btn btn-outline-dark" type="button" onclick="var i=document.getElementById('newKey');i.select();navigator.clipboard&&navigator.clipboard.writeText(i.value);this.textContent='Kopyalandı'">Kopyala</button>
+    </div>
+    <div class="small mt-2">Kullanım: <code>curl -H "Authorization: Bearer <%= newKey.key.slice(0, 10) %>…" <%= publicUrl %>/api/v1/devices</code></div>
+  </div>
+<% } %>
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="card-header">Anahtarlar</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Ad</th><th>Başlangıç</th><th>Yetkiler</th><th>Oluşturan</th><th>Son kullanım</th><th></th></tr></thead>
+          <tbody>
+          <% for (const k of keys) { %>
+            <tr class="<%= k.revoked_at ? 'opacity-50' : '' %>">
+              <td class="fw-semibold"><%= k.name %> <% if (k.revoked_at) { %><span class="badge text-bg-secondary">iptal</span><% } %></td>
+              <td class="mono small"><%= k.prefix %>…</td>
+              <td><% for (const s of k.scopes) { %><span class="badge text-bg-light border me-1"><%= s %></span><% } %></td>
+              <td class="small"><%= k.created_by_name || '—' %><br><span class="text-body-secondary"><%= h.fmtDate(k.created_at, false) %></span></td>
+              <td class="small"><%= h.ago(k.last_used_at) %></td>
+              <td class="text-end">
+                <% if (!k.revoked_at) { %>
+                  <form method="post" action="/admin/api-keys/<%= k.id %>/revoke" data-confirm="Anahtar iptal edilsin mi? Kullanan sistemler erişimini kaybeder.">
+                    <input type="hidden" name="_csrf" value="<%= req.csrf %>"><button class="btn btn-sm btn-outline-danger">İptal et</button></form>
+                <% } %>
+              </td>
+            </tr>
+          <% } %>
+          <% if (!keys.length) { %><tr><td colspan="6" class="text-center text-body-secondary py-4">Henüz API anahtarı yok.</td></tr><% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-header">Yeni anahtar</div>
+      <div class="card-body">
+        <form method="post" action="/admin/api-keys">
+          <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+          <div class="mb-3"><label class="form-label small fw-semibold">Ad *</label><input name="name" class="form-control" required maxlength="80" placeholder="ör. Faturalama sistemi"></div>
+          <div class="mb-3"><label class="form-label small fw-semibold">Yetkiler</label>
+            <% for (const [s, l] of Object.entries(SCOPES)) { %>
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="scopes" value="<%= s %>" id="sc_<%= s %>" <%= s === 'read' ? 'checked' : '' %>>
+                <label class="form-check-label small" for="sc_<%= s %>"><strong><%= s %></strong> — <%= l %></label></div>
+            <% } %>
+          </div>
+          <button class="btn btn-primary w-100"><i class="bi bi-key me-1"></i>Oluştur</button>
+        </form>
+        <p class="small text-body-secondary mt-3 mb-0">Anahtar yalnızca bir kez gösterilir. Kaybolursa iptal edip yenisini oluşturun. Ayrıntı: <a href="/docs#api">REST API</a>.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

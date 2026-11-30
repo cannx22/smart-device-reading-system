@@ -1,0 +1,31 @@
+<%- include('../partials/head') %>
+<div class="page-head"><h1><i class="bi bi-check-circle text-success me-2"></i><%= typeof rotated !== 'undefined' ? 'Yeni token oluşturuldu' : 'Entegrasyon kaydedildi' %></h1></div>
+<div class="card" style="max-width: 820px">
+  <div class="card-body">
+    <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>
+      Bu token <strong>yalnızca şimdi</strong> gösteriliyor; sistemde yalnızca özeti saklanır. Şimdi kopyalayıp cihaz/ağ sunucusu ayarına girin.
+      <% if (typeof rotated !== 'undefined') { %> Eski token artık çalışmaz.<% } %></div>
+    <label class="form-label fw-semibold">Token</label>
+    <div class="input-group mb-3">
+      <input class="form-control font-monospace" id="tok" value="<%= token %>" readonly>
+      <button class="btn btn-outline-primary" type="button" data-copy="#tok"><i class="bi bi-clipboard"></i> Kopyala</button>
+    </div>
+    <label class="form-label fw-semibold">Veri gönderme adresi (HTTP POST)</label>
+    <div class="input-group mb-3">
+      <input class="form-control font-monospace" id="url" value="<%= ingestUrl %>" readonly>
+      <button class="btn btn-outline-primary" type="button" data-copy="#url"><i class="bi bi-clipboard"></i> Kopyala</button>
+    </div>
+    <a href="/integrations/<%= c.id %>?token=<%= encodeURIComponent(token) %>" class="btn btn-primary">Kullanım örneklerini gör</a>
+    <a href="/integrations/<%= c.id %>" class="btn btn-outline-secondary">Entegrasyona dön</a>
+  </div>
+</div>
+<script>
+document.querySelectorAll('[data-copy]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var el = document.querySelector(b.dataset.copy); el.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(el.value) : Promise.resolve(document.execCommand('copy')))
+      .then(function () { b.innerHTML = '<i class="bi bi-check2"></i> Kopyalandı'; });
+  });
+});
+</script>
+<%- include('../partials/foot') %>

@@ -1,0 +1,15 @@
+<div class="page-head">
+  <h1><i class="bi bi-gear me-2"></i>Yönetim</h1>
+  <span class="text-body-secondary small"><%= req.org.name %></span>
+</div>
+<% const tabs = [
+     ['users', 'Kullanıcılar', 'bi-people'], ['api-keys', 'API anahtarları', 'bi-key'], ['device-types', 'Cihaz tipleri', 'bi-cpu'],
+     ['settings', 'Kurum ayarları', 'bi-building-gear'], ['audit', 'Denetim günlüğü', 'bi-journal-text'], ['system', 'Sistem durumu', 'bi-activity'],
+     ['legacy-import', 'Eski sistemden aktar', 'bi-box-arrow-in-down'],
+   ];
+   if (req.user && req.user.is_superadmin) tabs.splice(4, 0, ['orgs', 'Kurumlar', 'bi-buildings']); %>
+<ul class="nav nav-tabs mb-3 flex-nowrap overflow-auto" style="white-space: nowrap">
+  <% for (const [k, l, i] of tabs) { %>
+    <li class="nav-item"><a class="nav-link <%= tab === k ? 'active' : '' %>" href="/admin/<%= k %>"><i class="bi <%= i %> me-1"></i><%= l %></a></li>
+  <% } %>
+</ul>

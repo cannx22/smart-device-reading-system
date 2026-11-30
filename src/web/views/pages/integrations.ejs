@@ -1,0 +1,34 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1><i class="bi bi-plug me-2"></i>Entegrasyonlar</h1>
+  <% if (h.hasRole(req, 'admin')) { %><a href="/integrations/new" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Yeni entegrasyon</a><% } %>
+</div>
+<p class="text-body-secondary small">Her entegrasyon bir veri kaynağıdır: cihazlar/ağ sunucuları veriyi bize yollar (HTTP, MQTT, UDP) ya da sistem kendisi gidip okur (BVT, Modbus, HTTP API). Ayrıntı için <a href="/docs#entegrasyon">yardım</a>.</p>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead><tr><th>Ad</th><th>Tür</th><th>Durum</th><th>Son çalışma</th><th>Son veri</th><th class="text-end">Cihaz</th><th>Son mesaj</th></tr></thead>
+      <tbody>
+      <% for (const c of rows) { const def = TYPES[c.type]; %>
+        <tr>
+          <td><a href="/integrations/<%= c.id %>" class="fw-semibold"><%= c.name %></a>
+            <% if (!c.enabled) { %><span class="badge text-bg-secondary ms-1">kapalı</span><% } %></td>
+          <td class="small"><%= def ? def.label : c.type %><br>
+            <span class="badge text-bg-light border"><%= def ? KIND_LABELS[def.kind] : '' %></span></td>
+          <td><span class="badge text-bg-<%= c.last_status === 'ok' ? 'success' : c.last_status === 'error' ? 'danger' : c.last_status === 'running' ? 'info' : 'secondary' %>"><%= { ok: 'Başarılı', error: 'Hata', running: 'Çalışıyor' }[c.last_status] || '—' %></span></td>
+          <td class="small"><%= h.ago(c.last_run_at) %></td>
+          <td class="small"><%= h.ago(c.last_data_at) %></td>
+          <td class="text-end"><%= h.num(c.device_count) %></td>
+          <td class="td-wrap small text-body-secondary" style="max-width: 340px"><%= c.last_message || '' %></td>
+        </tr>
+      <% } %>
+      <% if (!rows.length) { %>
+        <tr><td colspan="7"><div class="empty-state"><i class="bi bi-plug"></i>Henüz entegrasyon yok.
+          <% if (h.hasRole(req, 'admin')) { %><div class="mt-2"><a href="/integrations/new" class="btn btn-sm btn-primary">İlk entegrasyonu ekle</a></div><% } %></div></td></tr>
+      <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<%- include('../partials/foot') %>

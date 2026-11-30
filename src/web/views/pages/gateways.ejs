@@ -1,0 +1,128 @@
+<%- include('../partials/head') %>
+<% const canEdit = h.hasRole(req, 'operator'); const g = editRow || {}; %>
+<div class="page-head">
+  <h1><i class="bi bi-router me-2" style="color: var(--sdrs-gateway)"></i>Gateway'ler</h1>
+  <span class="badge text-bg-light border"><%= rows.length %> kayıtlı</span>
+</div>
+
+<div class="row g-3">
+  <% if (canEdit) { %>
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header"><%= editRow ? 'Gateway düzenle' : 'Yeni gateway' %></div>
+      <div class="card-body">
+        <form method="post" action="/gateways" id="gwForm">
+          <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+          <input type="hidden" name="id" value="<%= g.id || '' %>">
+          <div class="row g-2 mb-2">
+            <div class="col-sm-5">
+              <label class="form-label small fw-semibold">Tür</label>
+              <select name="kind" class="form-select">
+                <% for (const [k, l] of Object.entries(KINDS)) { %><option value="<%= k %>" <%= (g.kind || 'lorawan') === k ? 'selected' : '' %>><%= l %></option><% } %>
+              </select>
+            </div>
+            <div class="col-sm-7">
+              <label class="form-label small fw-semibold">Kimlik (EUI) *</label>
+              <input name="identifier" class="form-control font-monospace text-uppercase" required maxlength="40"
+                     value="<%= (g.identifier || (prefill && prefill.identifier) || '').toUpperCase() %>" placeholder="34FA40FFFE2DB235">
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Ad</label>
+            <input name="name" class="form-control" maxlength="100" value="<%= g.name || '' %>" placeholder="ör. Yeşilyurt su deposu">
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small fw-semibold">Enlem</label>
+              <input name="latitude" id="gwLat" class="form-control font-monospace" inputmode="decimal" value="<%= g.latitude ?? '' %>" placeholder="38.3552"></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Boylam</label>
+              <input name="longitude" id="gwLng" class="form-control font-monospace" inputmode="decimal" value="<%= g.longitude ?? '' %>" placeholder="38.3095"></div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnMyLoc"><i class="bi bi-crosshair me-1"></i>Konumumu kullan</button>
+            <span class="small text-body-secondary">veya haritada konuma tıklayın</span>
+          </div>
+          <div class="mb-3"><label class="form-label small fw-semibold">Not</label>
+            <input name="notes" class="form-control" maxlength="255" value="<%= g.notes || '' %>" placeholder="Çatı, anten yüksekliği vb."></div>
+          <button class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Kaydet</button>
+          <% if (editRow) { %><a href="/gateways" class="btn btn-outline-secondary">Vazgeç</a><% } %>
+        </form>
+      </div>
+    </div>
+  </div>
+  <% } %>
+  <div class="<%= canEdit ? 'col-lg-7' : 'col-12' %>">
+    <div class="card h-100"><div class="card-body p-2">
+      <div id="gwMap" style="height: 380px; border-radius: .5rem" data-gateways='<%- JSON.stringify(rows.filter((r) => r.latitude !== null).map((r) => ({ id: r.id, name: r.name, identifier: r.identifier, lat: r.latitude, lng: r.longitude, est: r.location_source === "estimated", devices: r.devices || 0, rssi: r.avg_rssi }))) %>' data-editable="<%= canEdit ? 1 : 0 %>"></div>
+      <div class="small text-body-secondary mt-1">Pembe: kayıtlı gateway · kesikli çerçeve: tahmini konum<%= canEdit ? ' · haritaya tıklayınca koordinat forma yazılır' : '' %></div>
+    </div></div>
+  </div>
+</div>
+
+<div class="card mt-3">
+  <div class="card-header">Kayıtlı gateway'ler</div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead><tr><th>Ad</th><th>Kimlik</th><th>Tür</th><th>Konum</th><th class="text-end">Duyduğu cihaz</th><th class="text-end">Ort. RSSI</th><th>Son paket</th><th></th></tr></thead>
+      <tbody>
+      <% for (const r of rows) { %>
+        <tr>
+          <td class="fw-semibold"><%= r.name || '—' %></td>
+          <td class="mono small"><%= r.identifier.toUpperCase() %></td>
+          <td class="small"><%= KINDS[r.kind] %></td>
+          <td class="small mono">
+            <% if (r.latitude !== null) { %><a href="#" data-focus="<%= r.latitude %>,<%= r.longitude %>"><%= r.latitude.toFixed(5) %>, <%= r.longitude.toFixed(5) %></a>
+              <% if (r.location_source === 'estimated') { %><span class="badge text-bg-warning ms-1">tahmini</span><% } %>
+            <% } else { %><span class="text-body-secondary">yok</span><% } %>
+          </td>
+          <td class="text-end"><%= h.num(r.devices || 0) %></td>
+          <td class="text-end"><%= r.avg_rssi !== null && r.avg_rssi !== undefined ? r.avg_rssi + ' dBm' : '—' %></td>
+          <td class="small"><%= h.ago(r.last_ts) %></td>
+          <td class="text-end text-nowrap">
+            <% if (canEdit) { %>
+              <a class="btn btn-sm btn-outline-secondary" href="/gateways?edit=<%= r.id %>" title="Düzenle"><i class="bi bi-pencil"></i></a>
+              <% if (r.location_source !== 'manual') { %>
+                <form method="post" action="/gateways/<%= r.id %>/re-estimate" class="d-inline"><input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                  <button class="btn btn-sm btn-outline-secondary" title="Konumu yeniden tahmin et"><i class="bi bi-geo"></i></button></form>
+              <% } %>
+              <form method="post" action="/gateways/<%= r.id %>/delete" class="d-inline" data-confirm="Gateway kaydı silinsin mi?"><input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                <button class="btn btn-sm btn-outline-danger" title="Sil"><i class="bi bi-trash"></i></button></form>
+            <% } %>
+          </td>
+        </tr>
+      <% } %>
+      <% if (!rows.length) { %><tr><td colspan="8" class="text-center text-body-secondary py-4">Henüz gateway kaydı yok.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mt-3">
+  <div class="card-header">Sinyal verisinde görülen, kayıtlı olmayan gateway'ler
+    <span class="small text-body-secondary fw-normal">— sayaçların son paketini duyan gateway'ler</span></div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Kimlik</th><th class="text-end">Duyduğu cihaz</th><th class="text-end">Ort. RSSI</th><th>Son paket</th><th></th></tr></thead>
+      <tbody>
+      <% for (const u of unknown) { %>
+        <tr>
+          <td class="mono small"><%= u.gateway_ref.toUpperCase() %></td>
+          <td class="text-end"><%= h.num(u.devices) %></td>
+          <td class="text-end"><%= u.avg_rssi !== null ? u.avg_rssi + ' dBm' : '—' %></td>
+          <td class="small"><%= h.ago(u.last_ts) %></td>
+          <td class="text-end text-nowrap">
+            <% if (canEdit) { %>
+              <form method="post" action="/gateways/estimate" class="d-inline"><input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                <input type="hidden" name="gateway_ref" value="<%= u.gateway_ref %>">
+                <button class="btn btn-sm btn-outline-primary"><i class="bi bi-geo-alt me-1"></i>Tahmini konumla ekle</button></form>
+              <a class="btn btn-sm btn-outline-secondary" href="/gateways?identifier=<%= u.gateway_ref %>">Elle ekle</a>
+            <% } %>
+          </td>
+        </tr>
+      <% } %>
+      <% if (!unknown.length) { %><tr><td colspan="5" class="text-center text-body-secondary py-3">Kayıtsız gateway yok (ya da henüz sinyal verisi toplanmadı).</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<style>.gw-icon.est { border-style: dashed; opacity: .85; }</style>
+<%- include('../partials/foot') %>

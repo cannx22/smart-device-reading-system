@@ -1,0 +1,39 @@
+{
+  "name": "smart-device-reading-system",
+  "version": "1.0.0",
+  "description": "Akıllı Cihaz Okuma Sistemi — su idareleri için çok kurumlu cihaz, okuma ve analiz platformu (LoRaWAN, NB-IoT, M-Bus, Modbus, MQTT, HTTP)",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "worker": "node src/worker.js",
+    "dev": "node --watch src/server.js",
+    "migrate": "node src/cli/migrate.js",
+    "seed:demo": "node src/cli/seed-demo.js",
+    "create-admin": "node src/cli/create-admin.js",
+    "import:legacy": "node src/cli/import-legacy.js",
+    "job": "node src/cli/run-job.js",
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@fastify/formbody": "9.0.2",
+    "@fastify/multipart": "10.1.9",
+    "@fastify/static": "11.0.0",
+    "@fastify/view": "12.0.1",
+    "bcryptjs": "3.0.3",
+    "bootstrap": "5.3.9",
+    "bootstrap-icons": "1.13.2",
+    "chart.js": "4.6.2",
+    "croner": "11.0.1",
+    "ejs": "7.0.2",
+    "fastify": "5.12.8",
+    "leaflet": "1.9.4",
+    "mqtt": "5.16.1",
+    "postgres": "4.2.0"
+  }
+}

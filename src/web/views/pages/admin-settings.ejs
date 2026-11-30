@@ -1,0 +1,16 @@
+<%- include('../partials/head') %>
+<%- include('../partials/admin-tabs') %>
+<div class="card" style="max-width: 560px">
+  <div class="card-body">
+    <form method="post" action="/admin/settings">
+      <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+      <div class="mb-3"><label class="form-label fw-semibold">Kurum adı</label><input name="name" class="form-control" required value="<%= req.org.name %>"></div>
+      <div class="mb-3"><label class="form-label fw-semibold">Kısa ad</label><input class="form-control" value="<%= req.org.slug %>" disabled>
+        <div class="form-text">MQTT konularında kullanılır; değiştirilemez.</div></div>
+      <div class="mb-3"><label class="form-label fw-semibold">Saat dilimi</label>
+        <select name="timezone" class="form-select"><% for (const t of TIMEZONES) { %><option <%= req.org.timezone === t ? 'selected' : '' %>><%= t %></option><% } %></select></div>
+      <button class="btn btn-primary">Kaydet</button>
+    </form>
+  </div>
+</div>
+<%- include('../partials/foot') %>

@@ -1,0 +1,42 @@
+<%#
+  Yeni konum modalı. Parametreler: kinds, kindLabels, parents (seçilebilir üst konumlar),
+  parentId (varsayılan üst), defaultKind
+%>
+<div class="modal fade" id="newLocationModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form method="post" action="/locations" class="modal-content">
+      <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-plus-circle me-2"></i>Yeni konum</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-sm-6">
+            <label class="form-label">Tür</label>
+            <select name="kind" class="form-select" required>
+              <% for (const k of kinds) { %><option value="<%= k %>" <%= k === defaultKind ? 'selected' : '' %>><%= kindLabels[k] %></option><% } %>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label">Üst konum</label>
+            <select name="parent_id" class="form-select">
+              <option value="">— En üst seviye —</option>
+              <% for (const p of parents) { %><option value="<%= p.id %>" <%= p.id === parentId ? 'selected' : '' %>><%= p.name %> (<%= kindLabels[p.kind] %>)</option><% } %>
+            </select>
+          </div>
+          <div class="col-sm-8"><label class="form-label">Ad</label><input name="name" class="form-control" required maxlength="200"></div>
+          <div class="col-sm-4"><label class="form-label">Kod <span class="small text-body-secondary">(isteğe bağlı)</span></label><input name="code" class="form-control" maxlength="100" placeholder="abone / numarataj"></div>
+          <div class="col-12"><label class="form-label">Adres</label><input name="address" class="form-control" maxlength="300"></div>
+          <div class="col-6"><label class="form-label">Enlem</label><input name="latitude" class="form-control mono" inputmode="decimal" placeholder="38.3552"></div>
+          <div class="col-6"><label class="form-label">Boylam</label><input name="longitude" class="form-control mono" inputmode="decimal" placeholder="38.3095"></div>
+          <div class="col-12">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-geo-fill><i class="bi bi-crosshair me-1"></i>Konumumu kullan</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Vazgeç</button>
+        <button class="btn btn-primary">Ekle</button>
+      </div>
+    </form>
+  </div>
+</div>

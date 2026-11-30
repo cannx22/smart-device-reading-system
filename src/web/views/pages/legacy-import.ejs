@@ -1,0 +1,62 @@
+<%- include('../partials/head') %>
+<%- include('../partials/admin-tabs', { tab: 'legacy-import' }) %>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header">Malatya teknik servis paneli dökümü (loramalatya.sql)</div>
+      <div class="card-body">
+        <p class="small text-body-secondary">
+          Eski paneldeki bölgeler, binalar (dış hatlarıyla), daireler, sayaçlar (DevEUI, sayaç no, "su almış", notlar,
+          son BVT durumu ve endeksi), gateway'ler, kullanıcılar (mevcut şifreleriyle) ve isteğe bağlı eski okuma geçmişi
+          <strong><%= req.org.name %></strong> kurumuna aktarılır. Aynı dosya tekrar yüklenirse kayıtlar güncellenir, çoğaltılmaz.
+        </p>
+        <form method="post" action="/admin/legacy-import?_csrf=<%= encodeURIComponent(req.csrf) %>" enctype="multipart/form-data"
+              data-confirm="Aktarım başlatılsın mı? Büyük dosyalarda yükleme birkaç dakika sürebilir.">
+          <div class="mb-3">
+            <label class="form-label">Bu tarihten eski "son veri"ler geçersiz sayılsın</label>
+            <input type="date" name="read_since" class="form-control" value="2026-11-04">
+            <div class="form-text">Eski paneldeki BVT_READ_SINCE ayarı. Boş bırakılırsa tüm okumalar geçerli sayılır.</div>
+          </div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="with_readings" value="1" id="wr" checked>
+            <label class="form-check-label" for="wr">Eski okuma geçmişini de aktar (meter_readings)</label>
+          </div>
+          <!-- Dosya alanı en sonda olmalı: önceki alanlar sunucuya dosyadan önce ulaşır -->
+          <div class="mb-3">
+            <label class="form-label">Döküm dosyası <span class="text-body-secondary small">(.sql veya sıkıştırılmış .sql.gz — önerilen)</span></label>
+            <input type="file" name="file" class="form-control" accept=".sql,.gz" required>
+          </div>
+          <button class="btn btn-primary"><i class="bi bi-upload me-1"></i>Yükle ve aktar</button>
+        </form>
+      </div>
+    </div>
+    <div class="alert alert-info small mt-3">
+      <i class="bi bi-lightbulb me-1"></i>
+      Dosyayı sıkıştırmak yüklemeyi ~6 kat hızlandırır: Windows'ta 7-Zip ile "gzip" biçiminde, Linux/Mac'te
+      <code>gzip -k loramalatya.sql</code>. Aktarım sonrası BVT bağlayıcısı <strong>kapalı</strong> oluşturulur;
+      <a href="/integrations">Entegrasyonlar</a> sayfasından token girip açın.
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between"><span>Aktarım geçmişi</span><a href="/admin/legacy-import" class="small">Yenile</a></div>
+      <ul class="list-group list-group-flush">
+        <% for (const r of runs) { %>
+          <li class="list-group-item small">
+            <div class="d-flex justify-content-between">
+              <span class="badge text-bg-<%= r.status === 'ok' ? 'success' : r.status === 'error' ? 'danger' : 'warning' %>"><%= r.status === 'running' ? 'çalışıyor' : r.status %></span>
+              <span class="text-body-secondary"><%= h.fmtDate(r.started_at) %><%= r.finished_at ? ' → ' + h.fmtDate(r.finished_at) : '' %></span>
+            </div>
+            <% if (r.error) { %><div class="text-danger mt-1"><%= r.error %></div><% } %>
+            <% if (r.stats && Object.keys(r.stats).length) { %>
+              <pre class="code mt-2 mb-0"><%= r.stats.log ? r.stats.log.join('\n') : '' %><%= r.status === 'ok' ? '\n\n' + JSON.stringify({ ...r.stats, log: undefined }, null, 2) : '' %></pre>
+            <% } %>
+          </li>
+        <% } %>
+        <% if (!runs.length) { %><li class="list-group-item text-center text-body-secondary py-4">Henüz aktarım yapılmadı.</li><% } %>
+      </ul>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

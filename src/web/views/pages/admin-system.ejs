@@ -1,0 +1,56 @@
+<%- include('../partials/head') %>
+<%- include('../partials/admin-tabs') %>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="kpi"><div class="kpi-label">Veritabanı boyutu</div><div class="kpi-value fs-4"><%= db.size %></div></div></div>
+  <div class="col-6 col-lg-3"><div class="kpi"><div class="kpi-label">Kurumdaki cihaz</div><div class="kpi-value fs-4"><%= h.num(counts.devices) %></div></div></div>
+  <div class="col-6 col-lg-3"><div class="kpi"><div class="kpi-label">Son 24 saat ham mesaj</div><div class="kpi-value fs-4"><%= h.num(counts.raw_24h) %></div></div></div>
+  <div class="col-6 col-lg-3"><div class="kpi"><div class="kpi-label">Sunucu saati</div><div class="kpi-value fs-6 mt-2"><%= h.fmtDate(new Date()) %></div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header">Sistem işleri</div>
+      <ul class="list-group list-group-flush">
+        <% for (const [name, j] of Object.entries(SYSTEM_JOBS)) { %>
+          <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+            <div><div class="fw-semibold small"><%= j.label %></div><div class="small text-body-secondary mono"><%= name %> · <%= j.schedule %></div></div>
+            <% if (isSuper) { %>
+            <form method="post" action="/admin/system/run"><input type="hidden" name="_csrf" value="<%= req.csrf %>"><input type="hidden" name="job" value="<%= name %>">
+              <button class="btn btn-sm btn-outline-primary"><i class="bi bi-play-fill"></i> Çalıştır</button></form>
+            <% } %>
+          </li>
+        <% } %>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header">Tablolar <span class="small text-body-secondary fw-normal">(satır sayısı tahmini)</span></div>
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Tablo</th><th class="text-end">Satır</th><th class="text-end">Boyut</th></tr></thead>
+        <tbody><% for (const t of tables) { %><tr><td class="mono small"><%= t.name %></td><td class="text-end"><%= t.rows < 0 ? '—' : h.num(t.rows) %></td><td class="text-end small"><%= t.size %></td></tr><% } %></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header">Son iş çalıştırmaları</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>İş</th><th>Başlangıç</th><th>Durum</th><th class="text-end">Süre</th><th>Sonuç</th></tr></thead>
+          <tbody>
+          <% for (const r of runs) { %>
+            <tr>
+              <td class="small"><%= r.connector_name ? r.connector_name : (SYSTEM_JOBS[r.job] ? SYSTEM_JOBS[r.job].label : r.job) %></td>
+              <td class="small"><%= h.fmtDate(r.started_at) %></td>
+              <td><span class="badge text-bg-<%= r.status === 'ok' ? 'success' : r.status === 'error' ? 'danger' : 'info' %>"><%= { ok: 'Başarılı', error: 'Hata', running: 'Çalışıyor' }[r.status] %></span></td>
+              <td class="text-end small"><%= r.secs %> sn</td>
+              <td class="td-wrap small" style="max-width: 320px"><% if (r.error) { %><span class="text-danger"><%= r.error %></span><% } else { %><code class="small"><%= JSON.stringify(r.stats).slice(0, 300) %></code><% } %></td>
+            </tr>
+          <% } %>
+          <% if (!runs.length) { %><tr><td colspan="5" class="text-center text-body-secondary py-4">Henüz iş çalışmadı. İşçi (worker) servisi çalışıyor mu?</td></tr><% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

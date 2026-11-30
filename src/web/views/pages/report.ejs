@@ -1,0 +1,92 @@
+<%- include('../partials/head') %>
+<%
+  const fmtCell = (col, row) => {
+    const v = typeof col.value === 'function' ? col.value(row) : row[col.key];
+    if (v === null || v === undefined || v === '') return '<span class="text-body-secondary">—</span>';
+    switch (col.format) {
+      case 'num3': return h.num(v, 3);
+      case 'num1': return h.num(v, 1);
+      case 'int': return h.num(v, 0);
+      case 'date': return h.fmtDate(v);
+      case 'day': return h.fmtDate(String(v).slice(0, 10) + 'T12:00:00', false);
+      default: return h.esc(v);
+    }
+  };
+  const fmtSummary = (s) => typeof s.value === 'string' ? h.esc(s.value)
+    : (s.format === 'num3' ? h.num(s.value, 3) : s.format === 'num1' ? h.num(s.value, 1) : h.num(s.value)) + (s.unit ? ' <small class="text-body-secondary">' + h.esc(s.unit) + '</small>' : '');
+  const MAX_ROWS = 2000;
+%>
+<div class="page-head">
+  <div>
+    <div class="small"><a href="/reports" class="text-body-secondary"><i class="bi bi-arrow-left me-1"></i>Raporlar</a></div>
+    <h1><i class="bi <%= report.icon %> me-2"></i><%= report.title %></h1>
+  </div>
+</div>
+<p class="text-body-secondary small mb-3"><%= report.description %></p>
+
+<form class="card mb-3" method="get">
+  <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-end">
+    <% for (const f of filters) { %>
+      <div>
+        <label class="form-label small mb-1" for="f_<%= f.name %>"><%= f.label %></label>
+        <% if (f.type === 'select') { %>
+          <select class="form-select form-select-sm" name="<%= f.name %>" id="f_<%= f.name %>">
+            <% for (const [v, l] of f.options) { %><option value="<%= v %>" <%= String(f.value) === String(v) ? 'selected' : '' %>><%= l %></option><% } %>
+          </select>
+        <% } else { %>
+          <input class="form-control form-control-sm" type="<%= f.type %>" name="<%= f.name %>" id="f_<%= f.name %>" value="<%= f.value %>" <%= f.type === 'number' ? 'step=any' : '' %>>
+        <% } %>
+      </div>
+    <% } %>
+    <button class="btn btn-sm btn-primary"><i class="bi bi-funnel me-1"></i>Uygula</button>
+  </div>
+</form>
+
+<% if (result.summary && result.summary.length) { %>
+<div class="row g-3 mb-3">
+  <% for (const s of result.summary) { %>
+    <div class="col-6 col-md-3"><div class="kpi"><div class="kpi-label"><%= s.label %></div><div class="kpi-value"><%- fmtSummary(s) %></div></div></div>
+  <% } %>
+</div>
+<% } %>
+
+<% if (result.chart) { %>
+<div class="card mb-3"><div class="card-body">
+  <div class="chart-box"><canvas id="reportChart" data-chart='<%- JSON.stringify(result.chart).replace(/'/g, "&#39;") %>'></canvas></div>
+</div></div>
+<% } %>
+
+<% if (result.note) { %><div class="alert alert-info small py-2"><i class="bi bi-info-circle me-1"></i><%= result.note %></div><% } %>
+
+<% result.sections.forEach((s, i) => { %>
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><%= s.title %> <span class="badge text-bg-light border"><%= h.num(s.rows.length) %></span></span>
+    <a class="btn btn-sm btn-outline-success" href="<%= h.qs(req, { format: 'csv', section: i }) %>"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Excel (CSV)</a>
+  </div>
+  <% if (!s.rows.length) { %>
+    <div class="empty-state"><i class="bi bi-inbox"></i>Bu ölçütlere uyan kayıt yok.</div>
+  <% } else { %>
+  <div class="table-responsive" style="max-height: 70vh">
+    <table class="table table-sm table-hover mb-0">
+      <thead class="sticky-top"><tr><% for (const c of s.columns) { %><th class="<%= c.align === 'end' ? 'text-end' : '' %>"><%= c.label %></th><% } %></tr></thead>
+      <tbody>
+      <% for (const row of s.rows.slice(0, MAX_ROWS)) { %>
+        <tr>
+        <% for (const c of s.columns) { const link = c.link ? c.link(row) : null; const v = typeof c.value === 'function' ? c.value(row) : row[c.key]; %>
+          <td class="<%= c.align === 'end' ? 'text-end' : '' %> <%= c.wrap ? 'td-wrap small' : '' %> <%= c.mono ? 'mono small' : '' %>">
+            <% if (c.bar && v !== null && v !== undefined) { %>
+              <div class="d-flex align-items-center gap-2 justify-content-end"><div class="progress flex-grow-1" style="height:5px; min-width:50px; max-width:90px"><div class="progress-bar bg-success" style="width:<%= Math.min(100, v) %>%"></div></div><span><%- fmtCell(c, row) %></span></div>
+            <% } else if (link) { %><a href="<%= link %>"><%- fmtCell(c, row) %></a><% } else { %><%- fmtCell(c, row) %><% } %>
+          </td>
+        <% } %>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+  </div>
+  <% if (s.rows.length > MAX_ROWS) { %><div class="card-footer small text-body-secondary">İlk <%= h.num(MAX_ROWS) %> satır gösteriliyor; tamamı için Excel (CSV) indirin.</div><% } %>
+  <% } %>
+</div>
+<% }) %>
+<%- include('../partials/foot') %>

@@ -1,0 +1,39 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1><i class="bi bi-bounding-box me-2"></i>Bölgeler (DMA)</h1>
+  <% if (canManage) { %><a href="/zones/new" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Yeni bölge</a><% } %>
+</div>
+<p class="text-body-secondary small">
+  Bölge, haritada çizilen bir alandır. Bölgeye giren (ve çıkan) ana hat sayaçları tanımlanınca, bölgeye verilen su ile
+  bölgedeki abone sayaçlarının ölçtüğü tüketim karşılaştırılır; aradaki fark <strong>kayıp-kaçak</strong> miktarıdır.
+</p>
+<% if (!zones.length) { %>
+  <div class="card"><div class="empty-state"><i class="bi bi-bounding-box"></i>Henüz bölge yok.<% if (canManage) { %> <a href="/zones/new">İlk bölgeyi çizin.</a><% } %></div></div>
+<% } else { %>
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+          <thead><tr><th>Bölge</th><th>Tür</th><th class="text-end">Abone sayacı</th><th class="text-end">Giriş</th><th class="text-end">Çıkış</th></tr></thead>
+          <tbody>
+          <% for (const z of zones) { %>
+            <tr>
+              <td><a href="/zones/<%= z.id %>" class="fw-semibold"><%= z.name %></a><% if (!z.geometry) { %> <span class="badge text-bg-warning">sınır yok</span><% } %></td>
+              <td class="small"><%= ZONE_KINDS[z.kind] || z.kind %></td>
+              <td class="text-end"><%= h.num(z.members) %></td>
+              <td class="text-end"><%= z.inlets %></td>
+              <td class="text-end"><%= z.outlets %></td>
+            </tr>
+          <% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div id="zonesMap" class="map-box" style="height: 60vh" data-zones='<%- JSON.stringify(zones.filter(z => z.geometry).map(z => ({ id: z.id, name: z.name, geometry: z.geometry, members: z.members }))).replace(/'/g, "&#39;") %>'></div>
+  </div>
+</div>
+<% } %>
+<%- include('../partials/foot') %>

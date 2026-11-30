@@ -1,0 +1,107 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1><i class="bi bi-cpu me-2"></i>Cihazlar <span class="fs-6 text-body-secondary fw-normal"><%= h.num(total) %> kayıt</span></h1>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-sm btn-outline-success" href="/devices/export.csv<%= h.qs(req, { page: '' }) %>"><i class="bi bi-filetype-csv me-1"></i>CSV indir</a>
+    <% if (h.hasRole(req, 'operator')) { %><a class="btn btn-sm btn-outline-primary" href="/devices/import"><i class="bi bi-upload me-1"></i>İçe aktar</a><% } %>
+  </div>
+</div>
+
+<form class="card mb-3" method="get" action="/devices">
+  <div class="card-body py-2">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md-3">
+        <label class="form-label small mb-1">Ara</label>
+        <input type="search" name="q" value="<%= f.q %>" class="form-control form-control-sm" placeholder="Sayaç no, kimlik, konum...">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1">Kategori</label>
+        <select name="category" class="form-select form-select-sm">
+          <option value="">Tümü</option>
+          <% for (const [k, v] of Object.entries(categories)) { %><option value="<%= k %>" <%= f.category === k ? 'selected' : '' %>><%= v %></option><% } %>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1">Tip</label>
+        <select name="type" class="form-select form-select-sm">
+          <option value="">Tümü</option>
+          <% for (const t of types) { %><option value="<%= t.id %>" <%= f.type === t.id ? 'selected' : '' %>><%= t.name %></option><% } %>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1">Haberleşme</label>
+        <select name="comm" class="form-select form-select-sm">
+          <option value="">Tümü</option>
+          <% for (const [k, v] of Object.entries(commLabels)) { %><option value="<%= k %>" <%= f.comm === k ? 'selected' : '' %>><%= v %></option><% } %>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small mb-1">Durum</label>
+        <select name="status" class="form-select form-select-sm">
+          <option value="">Takılı / depoda / arızalı</option>
+          <% for (const [k, v] of Object.entries(h.DEVICE_STATUS_LABELS)) { %><option value="<%= k %>" <%= f.status === k ? 'selected' : '' %>><%= v %></option><% } %>
+        </select>
+      </div>
+      <div class="col-12 col-md-1 d-flex gap-1">
+        <% if (f.location) { %><input type="hidden" name="location" value="<%= f.location %>"><% } %>
+        <button class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-funnel"></i></button>
+        <a href="/devices" class="btn btn-sm btn-outline-secondary" title="Temizle"><i class="bi bi-x-lg"></i></a>
+      </div>
+    </div>
+    <% if (locName) { %>
+      <div class="small mt-2"><i class="bi bi-geo-alt me-1"></i>Konum: <strong><%= locName %></strong> ve altı
+        <a href="/devices<%= h.qs(req, { location: '', page: '' }) %>" class="ms-1">kaldır</a></div>
+    <% } %>
+  </div>
+</form>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead>
+        <tr><th>Sayaç / seri no</th><th>Tip</th><th>Konum</th><th>Haberleşme</th><th>Son veri</th><th>Ana değer</th></tr>
+      </thead>
+      <tbody>
+      <% for (const r of rows) { %>
+        <tr>
+          <td>
+            <a href="/devices/<%= r.id %>" class="fw-semibold mono"><%= (r.serial_no || '').toUpperCase() || ('#' + r.id) %></a>
+            <% if (r.name) { %><div class="small text-body-secondary"><%= r.name %></div><% } %>
+            <% if (r.flags && r.flags.water_taken) { %><span class="badge text-bg-primary" title="Su almış"><i class="bi bi-droplet-fill"></i></span><% } %>
+            <% if (r.status !== 'installed') { %><span class="badge text-bg-secondary"><%= h.DEVICE_STATUS_LABELS[r.status] %></span><% } %>
+          </td>
+          <td class="small"><i class="bi <%= h.CATEGORY_ICONS[r.category] %> me-1"></i><%= r.type_name %></td>
+          <td class="small td-wrap" style="max-width: 320px">
+            <% if (r.location_id) { %>
+              <a href="/locations/<%= r.location_id %>"><%= r.location_name %></a>
+              <% const up = (r.trail || []).slice(0, -1); if (up.length) { %><div class="text-body-secondary" style="font-size: .75rem"><%= up.slice(-2).join(' › ') %></div><% } %>
+            <% } else { %><span class="text-body-secondary">—</span><% } %>
+          </td>
+          <td><%- h.commBadge(r.comm_status, r.comm_message) %></td>
+          <td class="small" title="<%= h.fmtDate(r.last_seen_at) %>"><%= h.ago(r.last_seen_at) %></td>
+          <td class="small">
+            <% for (const p of r.primary) { %><div class="text-nowrap"><span class="text-body-secondary"><%= p.metric.name %>:</span> <strong><%= h.formatValue(p.metric, p.value) %></strong></div><% } %>
+            <% if (!r.primary.length) { %><span class="text-body-secondary">—</span><% } %>
+          </td>
+        </tr>
+      <% } %>
+      <% if (!rows.length) { %>
+        <tr><td colspan="6"><div class="empty-state"><i class="bi bi-cpu"></i>Filtreye uyan cihaz yok.<br>
+          Cihazlar <a href="/locations">konum sayfalarından</a> (bina → daire kartı) takılır.</div></td></tr>
+      <% } %>
+      </tbody>
+    </table>
+  </div>
+  <% if (pages > 1) { %>
+  <div class="card-footer d-flex justify-content-between align-items-center small flex-wrap gap-2">
+    <span>Sayfa <%= page %> / <%= pages %></span>
+    <div class="btn-group btn-group-sm">
+      <a class="btn btn-outline-secondary <%= page <= 1 ? 'disabled' : '' %>" href="/devices<%= h.qs(req, { page: 1 }) %>">«</a>
+      <a class="btn btn-outline-secondary <%= page <= 1 ? 'disabled' : '' %>" href="/devices<%= h.qs(req, { page: page - 1 }) %>">Önceki</a>
+      <a class="btn btn-outline-secondary <%= page >= pages ? 'disabled' : '' %>" href="/devices<%= h.qs(req, { page: page + 1 }) %>">Sonraki</a>
+      <a class="btn btn-outline-secondary <%= page >= pages ? 'disabled' : '' %>" href="/devices<%= h.qs(req, { page: pages }) %>">»</a>
+    </div>
+  </div>
+  <% } %>
+</div>
+<%- include('../partials/foot') %>

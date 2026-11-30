@@ -1,0 +1,24 @@
+<%- include('../partials/head') %>
+<div class="card shadow-sm border-0" style="width: 100%; max-width: 380px;">
+  <div class="card-body p-4">
+    <div class="text-center mb-4">
+      <i class="bi bi-droplet-half" style="font-size: 2.6rem; color: var(--sdrs-accent)"></i>
+      <h1 class="h4 fw-bold mt-2 mb-0">SDRS</h1>
+      <div class="text-body-secondary small">Akıllı Cihaz Okuma Sistemi</div>
+    </div>
+    <% if (error) { %><div class="alert alert-danger py-2"><%= error %></div><% } %>
+    <form method="post" action="/login" autocomplete="on">
+      <input type="hidden" name="next" value="<%= next %>">
+      <div class="mb-3">
+        <label class="form-label" for="u">Kullanıcı adı</label>
+        <input class="form-control form-control-lg" id="u" name="username" required autofocus autocomplete="username">
+      </div>
+      <div class="mb-4">
+        <label class="form-label" for="p">Şifre</label>
+        <input class="form-control form-control-lg" id="p" name="password" type="password" required autocomplete="current-password">
+      </div>
+      <button class="btn btn-primary btn-lg w-100">Giriş yap</button>
+    </form>
+  </div>
+</div>
+<%- include('../partials/foot') %>

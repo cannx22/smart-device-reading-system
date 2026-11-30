@@ -1,0 +1,120 @@
+<%- include('../partials/head') %>
+<% const t = balance.totals, c = balance.coverage; %>
+<div class="page-head">
+  <div>
+    <div class="small"><a href="/zones" class="text-body-secondary"><i class="bi bi-arrow-left me-1"></i>Bölgeler</a></div>
+    <h1><i class="bi bi-bounding-box me-2"></i><%= zone.name %> <span class="badge text-bg-light border fs-6 align-middle"><%= ZONE_KINDS[zone.kind] || zone.kind %></span></h1>
+  </div>
+  <% if (canManage) { %>
+  <div class="d-flex gap-2">
+    <form method="post" action="/zones/<%= zone.id %>/recompute">
+      <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+      <button class="btn btn-sm btn-outline-primary" <%= zone.geometry ? '' : 'disabled' %>><i class="bi bi-arrow-repeat me-1"></i>Üyeleri yeniden hesapla</button>
+    </form>
+    <a class="btn btn-sm btn-outline-secondary" href="/zones/<%= zone.id %>/edit"><i class="bi bi-pencil me-1"></i>Düzenle</a>
+  </div>
+  <% } %>
+</div>
+
+<form class="card mb-3" method="get"><div class="card-body py-2 d-flex flex-wrap gap-2 align-items-end">
+  <div><label class="form-label small mb-1">Başlangıç</label><input type="date" class="form-control form-control-sm" name="from" value="<%= from %>"></div>
+  <div><label class="form-label small mb-1">Bitiş</label><input type="date" class="form-control form-control-sm" name="to" value="<%= to %>"></div>
+  <button class="btn btn-sm btn-primary">Uygula</button>
+</div></form>
+
+<% if (!io.some(x => x.role === 'inlet')) { %>
+  <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i>Bu bölgeye henüz <strong>giriş sayacı</strong> tanımlanmadı; su dengesi hesaplanamaz. Aşağıdan ana hat / debimetre ekleyin.</div>
+<% } else if (c.days_with_inlet < c.days) { %>
+  <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i>Seçilen <%= c.days %> günün <%= c.days - c.days_with_inlet %> gününde giriş sayacından veri yok; o günler dengeyi eksik gösterir.</div>
+<% } %>
+<% if (c.members && c.reporting_pct !== null && c.reporting_pct < 90) { %>
+  <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>Veri kapsaması: bölgedeki <%= h.num(c.members) %> abone sayacının günde ortalama <%= h.num(c.avg_reporting, 1) %> tanesinden (%<%= h.num(c.reporting_pct, 1) %>) tüketim verisi var. Veri göndermeyen sayaçlar "kayıp" gibi görünür.</div>
+<% } %>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="kpi"><div class="kpi-label"><i class="bi bi-box-arrow-in-right"></i>Bölgeye verilen su</div><div class="kpi-value"><%= h.num(t.supplied, 1) %> <small class="text-body-secondary fs-6">m³</small></div><div class="kpi-sub">giriş <%= h.num(t.inlet, 1) %> − çıkış <%= h.num(t.outlet, 1) %></div></div></div>
+  <div class="col-6 col-lg-3"><div class="kpi"><div class="kpi-label"><i class="bi bi-droplet"></i>Sayaçların ölçtüğü</div><div class="kpi-value text-primary"><%= h.num(t.metered, 1) %> <small class="text-body-secondary fs-6">m³</small></div><div class="kpi-sub"><%= h.num(c.members) %> abone sayacı</div></div></div>
+  <div class="col-6 col-lg-3"><div class="kpi"><div class="kpi-label"><i class="bi bi-exclamation-diamond"></i>Kayıp (fark)</div><div class="kpi-value <%= t.loss > 0 ? 'text-danger' : '' %>"><%= h.num(t.loss, 1) %> <small class="text-body-secondary fs-6">m³</small></div><div class="kpi-sub">verilen − ölçülen</div></div></div>
+  <div class="col-6 col-lg-3"><div class="kpi"><div class="kpi-label"><i class="bi bi-percent"></i>Kayıp oranı</div><div class="kpi-value <%= t.loss_pct > 25 ? 'text-danger' : t.loss_pct > 15 ? 'text-warning' : 'text-success' %>"><%= t.loss_pct === null ? '—' : '%' + h.num(t.loss_pct, 1) %></div><div class="kpi-sub">gelir getirmeyen su (NRW)</div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="card h-100">
+      <div class="card-header">Günlük su dengesi</div>
+      <div class="card-body"><div class="chart-box"><canvas id="balanceChart" data-days='<%- JSON.stringify(balance.days) %>'></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-xl-5">
+    <div id="zoneMap" class="map-box" style="height: 100%; min-height: 340px"
+         data-geometry='<%- zone.geometry ? JSON.stringify(zone.geometry) : "null" %>'
+         data-buildings='<%- JSON.stringify(buildings).replace(/'/g, "&#39;") %>'></div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">Giriş / çıkış sayaçları</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Rol</th><th>Sayaç</th><th>Konum</th><th>Durum</th><th></th></tr></thead>
+          <tbody>
+          <% for (const d of io) { %>
+            <tr>
+              <td><span class="badge text-bg-<%= d.role === 'inlet' ? 'primary' : 'secondary' %>"><%= d.role === 'inlet' ? 'Giriş' : 'Çıkış' %></span></td>
+              <td><a href="/devices/<%= d.id %>"><%= d.label %></a><div class="small text-body-secondary"><%= d.type_name %></div></td>
+              <td class="small"><%= d.location_name || '—' %></td>
+              <td><%- h.commBadge(d.comm_status) %></td>
+              <td class="text-end"><% if (canManage) { %>
+                <form method="post" action="/zones/<%= zone.id %>/devices/<%= d.id %>/remove" data-confirm="Sayaç bölgeden çıkarılsın mı?">
+                  <input type="hidden" name="_csrf" value="<%= req.csrf %>"><button class="btn btn-sm btn-link text-danger p-0" title="Çıkar"><i class="bi bi-x-circle"></i></button>
+                </form><% } %></td>
+            </tr>
+          <% } %>
+          <% if (!io.length) { %><tr><td colspan="5" class="text-center text-body-secondary py-3">Tanımlı sayaç yok.</td></tr><% } %>
+          </tbody>
+        </table>
+      </div>
+      <% if (canManage) { %>
+      <div class="card-body border-top">
+        <form method="post" action="/zones/<%= zone.id %>/devices" class="row g-2 align-items-end" id="ioForm">
+          <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+          <input type="hidden" name="device_id" id="ioDeviceId">
+          <div class="col-sm-6 position-relative">
+            <label class="form-label small mb-1">Sayaç ara (seri no, ad, konum)</label>
+            <input class="form-control form-control-sm" id="ioSearch" autocomplete="off" placeholder="en az 2 karakter">
+            <div class="list-group position-absolute w-100 shadow-sm" id="ioResults" style="z-index: 1050; max-height: 240px; overflow:auto"></div>
+          </div>
+          <div class="col-sm-3">
+            <label class="form-label small mb-1">Rol</label>
+            <select name="role" class="form-select form-select-sm"><option value="inlet">Giriş</option><option value="outlet">Çıkış</option></select>
+          </div>
+          <div class="col-sm-3"><button class="btn btn-sm btn-primary w-100" id="ioSubmit" disabled>Ekle</button></div>
+        </form>
+      </div>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">Günlük tablo</div>
+      <div class="table-responsive" style="max-height: 360px">
+        <table class="table table-sm mb-0">
+          <thead class="sticky-top"><tr><th>Gün</th><th class="text-end">Verilen</th><th class="text-end">Ölçülen</th><th class="text-end">Kayıp</th><th class="text-end">Veri gelen sayaç</th></tr></thead>
+          <tbody>
+          <% for (const d of balance.days.slice().reverse()) { const loss = d.has_inlet ? (d.supplied - (d.metered || 0)) : null; %>
+            <tr>
+              <td><%= h.fmtDate(d.day + 'T12:00:00', false) %></td>
+              <td class="text-end"><%= d.has_inlet ? h.num(d.supplied, 2) : '—' %></td>
+              <td class="text-end"><%= d.metered === null ? '—' : h.num(d.metered, 2) %></td>
+              <td class="text-end <%= loss > 0 ? 'text-danger' : '' %>"><%= loss === null ? '—' : h.num(loss, 2) %></td>
+              <td class="text-end"><%= d.reporting %><%= c.members ? ' / ' + c.members : '' %></td>
+            </tr>
+          <% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

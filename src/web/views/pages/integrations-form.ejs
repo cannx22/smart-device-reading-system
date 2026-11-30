@@ -1,0 +1,103 @@
+<%- include('../partials/head') %>
+<%
+  const cfg = (c && c.config) || {};
+  // Hata sonrası formdaki değerleri koru
+  const val = (f) => {
+    if (values && values['cfg_' + f.key] !== undefined) return values['cfg_' + f.key];
+    if (cfg[f.key] !== undefined) return typeof cfg[f.key] === 'object' ? JSON.stringify(cfg[f.key], null, 2) : cfg[f.key];
+    return c ? '' : (f.default ?? '');
+  };
+  const sched = (values && values.schedule) || (c && c.schedule) || def.defaultSchedule;
+%>
+<div class="page-head">
+  <h1><i class="bi bi-plug me-2"></i><%= c ? 'Entegrasyonu düzenle' : 'Yeni entegrasyon' %></h1>
+  <a href="<%= c ? '/integrations/' + c.id : '/integrations/new' %>" class="btn btn-outline-secondary">Vazgeç</a>
+</div>
+
+<div class="card" style="max-width: 820px">
+  <div class="card-header"><%= def.label %></div>
+  <div class="card-body">
+    <p class="small text-body-secondary"><%= def.description %></p>
+    <% if (error) { %><div class="alert alert-danger"><%= error %></div><% } %>
+    <form method="post" action="<%= c ? '/integrations/' + c.id : '/integrations' %>">
+      <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+      <input type="hidden" name="type" value="<%= def.type %>">
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Ad</label>
+        <input name="name" class="form-control" value="<%= (values && values.name) || (c ? c.name : def.label) %>" required maxlength="120">
+      </div>
+
+      <% for (const f of def.configFields || []) { const id = 'cfg_' + f.key; %>
+        <div class="mb-3">
+          <% if (f.type === 'checkbox') { %>
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="<%= id %>" name="<%= id %>" <%= (values && values[id]) || cfg[f.key] ? 'checked' : '' %>>
+              <label class="form-check-label fw-semibold" for="<%= id %>"><%= f.label %></label>
+            </div>
+          <% } else { %>
+            <label class="form-label fw-semibold" for="<%= id %>"><%= f.label %><%= f.required ? ' *' : '' %></label>
+            <% if (f.type === 'json') { %>
+              <textarea class="form-control font-monospace small" rows="<%= f.key === 'points' ? 8 : 3 %>" id="<%= id %>" name="<%= id %>" spellcheck="false"><%= val(f) %></textarea>
+            <% } else if (f.type === 'select') { %>
+              <select class="form-select" id="<%= id %>" name="<%= id %>">
+                <% for (const o of f.options) { %><option <%= String(val(f) || f.default) === o ? 'selected' : '' %>><%= o %></option><% } %>
+              </select>
+            <% } else { %>
+              <input class="form-control" id="<%= id %>" name="<%= id %>" type="<%= f.type === 'number' ? 'text' : f.type === 'date' ? 'date' : 'text' %>"
+                     <%= f.type === 'number' ? 'inputmode=decimal' : '' %> value="<%= val(f) %>">
+            <% } %>
+          <% } %>
+          <% if (f.help) { %><div class="form-text"><%= f.help %></div><% } %>
+        </div>
+      <% } %>
+
+      <% if ((def.secretFields || []).length) { %>
+        <hr><h2 class="h6">Gizli bilgiler <span class="text-body-secondary small fw-normal">— şifreli saklanır</span></h2>
+        <% for (const f of def.secretFields) { const id = 'sec_' + f.key; %>
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="<%= id %>"><%= f.label %><%= f.required ? ' *' : '' %></label>
+            <input class="form-control" type="password" id="<%= id %>" name="<%= id %>" autocomplete="new-password"
+                   placeholder="<%= secretsSet[f.key] ? '•••••• kayıtlı — değiştirmek için yazın' : '' %>">
+          </div>
+        <% } %>
+      <% } %>
+
+      <% if (def.kind === 'pull') { %>
+        <hr>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Çalışma zamanı</label>
+          <div class="input-group">
+            <select class="form-select" style="max-width: 220px" onchange="if(this.value) document.getElementById('schedule').value = this.value">
+              <option value="">Hazır seçenek…</option>
+              <% for (const p of presets) { %><option value="<%= p.value %>" <%= p.value === sched ? 'selected' : '' %>><%= p.label %></option><% } %>
+            </select>
+            <input class="form-control font-monospace" id="schedule" name="schedule" value="<%= sched %>">
+          </div>
+          <div class="form-text">Cron ifadesi (dakika saat gün ay haftanın-günü), Türkiye saati.</div>
+        </div>
+      <% } %>
+
+      <hr>
+      <div class="row g-3 mb-3">
+        <div class="col-md-7">
+          <label class="form-label fw-semibold">Varsayılan cihaz tipi</label>
+          <select class="form-select" name="default_device_type_id">
+            <option value="">— seçilmedi —</option>
+            <% for (const t of deviceTypes) { %>
+              <option value="<%= t.id %>" <%= c && c.default_device_type_id === t.id ? 'selected' : '' %>><%= t.name %><%= t.org_id ? ' (kurum)' : '' %></option>
+            <% } %>
+          </select>
+          <div class="form-text">Otomatik kayıtta ve "bu kimlikle cihaz oluştur" eyleminde kullanılır.</div>
+        </div>
+        <div class="col-md-5 d-flex align-items-center">
+          <div class="form-check form-switch mt-md-4">
+            <input class="form-check-input" type="checkbox" id="auto_register" name="auto_register" <%= c && c.auto_register ? 'checked' : '' %>>
+            <label class="form-check-label" for="auto_register">Bilinmeyen cihazları otomatik kaydet</label>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Kaydet</button>
+    </form>
+  </div>
+</div>
+<%- include('../partials/foot') %>

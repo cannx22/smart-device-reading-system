@@ -1,0 +1,11 @@
+node_modules
+.git
+.env
+.env.*
+*.log
+*.sql
+!migrations/*.sql
+test
+imports
+docker
+.DS_Store

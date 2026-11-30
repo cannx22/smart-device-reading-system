@@ -1,0 +1,48 @@
+<%#
+  Konum istatistik tablosu. Parametreler: rows (childrenWithStats çıktısı), kindLabels, empty (boşken metin)
+  Renk: success hepsi veri gönderiyor · orange göndermeyen < %13 · danger ≥ %13 · secondary cihaz yok
+%>
+<% const COLORS = { success: '#198754', orange: '#fd7e14', danger: '#dc3545', secondary: '#adb5bd' };
+   const pct = (a, b) => b ? Math.round(a / b * 100) : 0; %>
+<div class="table-responsive">
+  <table class="table table-sm table-hover mb-0">
+    <thead>
+      <tr>
+        <th style="width: 1.5rem"></th><th>Ad</th><th>Tür</th>
+        <th class="text-end">Daire</th><th class="text-end">Sayaçlı</th><th class="text-end">Cihaz</th>
+        <th class="text-end">Veri gelen</th><th class="text-end">Gelmeyen</th><th style="min-width: 120px">Montaj</th><th>Durum</th>
+      </tr>
+    </thead>
+    <tbody>
+    <% for (const r of rows) { %>
+      <tr>
+        <td><span class="dot" style="background: <%= COLORS[r.color] %>" title="<%= r.devices ? (r.devices - r.ok) + ' / ' + r.devices + ' cihazdan veri gelmiyor' : 'Cihaz yok' %>"></span></td>
+        <td class="td-wrap">
+          <a href="/locations/<%= r.id %>" class="fw-semibold"><%= r.name %></a>
+          <% if (r.code) { %><span class="small text-body-secondary mono ms-1"><%= r.code %></span><% } %>
+          <% if (r.water) { %><span class="badge text-bg-primary ms-1" title="Su almış işaretli"><i class="bi bi-droplet-fill"></i> <%= r.water %></span><% } %>
+        </td>
+        <td class="small text-body-secondary"><%= kindLabels[r.kind] || r.kind %></td>
+        <td class="text-end"><%= h.num(r.units) %></td>
+        <td class="text-end"><%= h.num(r.units_with_device) %></td>
+        <td class="text-end"><%= h.num(r.devices) %></td>
+        <td class="text-end text-success"><%= h.num(r.ok) %></td>
+        <td class="text-end <%= r.devices - r.ok ? 'text-danger' : 'text-body-secondary' %>"><%= h.num(r.devices - r.ok) %></td>
+        <td>
+          <% if (r.units) { %>
+            <div class="progress" style="height: 6px" title="Sayaç takılan daire %<%= pct(r.units_with_device, r.units) %>">
+              <div class="progress-bar bg-success" style="width: <%= pct(r.units_with_device, r.units) %>%"></div>
+            </div>
+          <% } %>
+        </td>
+        <td>
+          <% if (r.status === 'done') { %><span class="badge text-bg-success">Tamamlandı</span>
+          <% } else if (r.status === 'in_progress') { %><span class="badge text-bg-info">Devam ediyor</span>
+          <% } else if (r.status === 'inactive') { %><span class="badge text-bg-secondary">Pasif</span><% } %>
+        </td>
+      </tr>
+    <% } %>
+    <% if (!rows.length) { %><tr><td colspan="10" class="text-center text-body-secondary py-4"><%= typeof empty !== 'undefined' ? empty : 'Kayıt yok.' %></td></tr><% } %>
+    </tbody>
+  </table>
+</div>

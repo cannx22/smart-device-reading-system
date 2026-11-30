@@ -1,0 +1,62 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1><i class="bi bi-diagram-3 me-2"></i>Konumlar</h1>
+  <div class="d-flex gap-2 flex-wrap">
+    <form class="d-flex gap-2" method="get" action="/locations">
+      <input type="search" name="q" value="<%= q %>" class="form-control form-control-sm" style="width: 230px" placeholder="Bölge, bina, daire, kod ara...">
+      <button class="btn btn-sm btn-outline-primary"><i class="bi bi-search"></i></button>
+    </form>
+    <% if (h.hasRole(req, 'operator')) { %>
+      <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#newLocationModal"><i class="bi bi-plus-circle me-1"></i>Yeni konum</button>
+    <% } %>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-4 col-md-3"><div class="kpi"><div class="kpi-label"><i class="bi bi-building"></i>Bina</div><div class="kpi-value"><%= h.num(totals.buildings) %></div></div></div>
+  <div class="col-4 col-md-3"><div class="kpi"><div class="kpi-label"><i class="bi bi-check2-circle"></i>Montajı biten</div><div class="kpi-value text-success"><%= h.num(totals.done) %></div></div></div>
+  <div class="col-4 col-md-3"><div class="kpi"><div class="kpi-label"><i class="bi bi-door-closed"></i>Daire / abone</div><div class="kpi-value"><%= h.num(totals.units) %></div></div></div>
+</div>
+
+<% if (results) { %>
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between"><span><i class="bi bi-search me-1"></i>"<%= q %>" için sonuçlar (<%= results.length %>)</span><a href="/locations" class="small">Temizle</a></div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead><tr><th>Ad</th><th>Tür</th><th>Kod</th><th>Bağlı olduğu yer</th></tr></thead>
+      <tbody>
+        <% for (const r of results) { %>
+          <tr><td><a href="/locations/<%= r.id %>" class="fw-semibold"><%= r.name %></a></td>
+              <td class="small"><%= kindLabels[r.kind] %></td><td class="mono small"><%= r.code || '' %></td>
+              <td class="small text-body-secondary td-wrap"><%= r.trail || '—' %></td></tr>
+        <% } %>
+        <% if (!results.length) { %><tr><td colspan="4" class="text-center text-body-secondary py-3">Sonuç yok.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<% } %>
+
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-geo-alt me-1"></i>Bölgeler</span>
+    <span class="small text-body-secondary d-flex gap-3 flex-wrap">
+      <span><span class="dot" style="background:#198754"></span> hepsi veri gönderiyor</span>
+      <span><span class="dot" style="background:#fd7e14"></span> göndermeyen &lt; %13</span>
+      <span><span class="dot" style="background:#dc3545"></span> göndermeyen ≥ %13</span>
+      <span><span class="dot" style="background:#adb5bd"></span> cihaz yok</span>
+    </span>
+  </div>
+  <%- include('../partials/location-table', { rows: areas, kindLabels, empty: 'Henüz bölge yok. "Yeni konum" ile ekleyin ya da eski sistemden aktarın.' }) %>
+</div>
+
+<div class="card">
+  <div class="card-header"><i class="bi bi-buildings me-1"></i>Tesisler <span class="small text-body-secondary fw-normal">(pompa istasyonu, depo, kuyu, arıtma, vana odası...)</span></div>
+  <%- include('../partials/location-table', { rows: facilities, kindLabels, empty: 'Henüz tesis tanımlanmadı.' }) %>
+</div>
+
+<% if (h.hasRole(req, 'operator')) { %>
+  <%- include('../partials/location-form', { kinds, kindLabels, parents, parentId: null, defaultKind: 'region' }) %>
+<% } %>
+<script src="/public/locations.js" defer></script>
+<%- include('../partials/foot') %>

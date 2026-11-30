@@ -1,0 +1,14 @@
+<% if (req.user) { %>
+    </main>
+  </div>
+</div>
+<% } else { %>
+</main>
+<% } %>
+<script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script>window.SDRS = { csrf: <%- JSON.stringify(req.csrf || '') %> };</script>
+<script src="/public/app.js"></script>
+<% if (typeof scripts !== 'undefined') { for (const s of scripts) { %><script src="<%= s %>"></script>
+<% } } %>
+</body>
+</html>

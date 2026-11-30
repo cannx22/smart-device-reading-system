@@ -1,0 +1,176 @@
+<%- include('../partials/head') %>
+<%
+  const isAdmin = h.hasRole(req, 'admin');
+  const tok = token || '<TOKEN>';
+  const url = baseUrl + '/ingest/' + tok;
+  const host = baseUrl.replace(/^https?:\/\//, '').replace(/[:/].*$/, '');
+  const statusBadge = (s) => ({ processed: 'success', unmatched: 'warning', error: 'danger', ignored: 'secondary' }[s] || 'secondary');
+  const statusLabel = (s) => ({ processed: 'İşlendi', unmatched: 'Eşleşmedi', error: 'Hata', ignored: 'Yok sayıldı' }[s] || s);
+%>
+<div class="page-head">
+  <div>
+    <h1><i class="bi bi-plug me-2"></i><%= c.name %> <% if (!c.enabled) { %><span class="badge text-bg-secondary fs-6 align-middle">kapalı</span><% } %></h1>
+    <div class="small text-body-secondary"><%= def ? def.label : c.type %> · <%= def ? KIND_LABELS[def.kind] : '' %></div>
+  </div>
+  <% if (isAdmin) { %>
+  <div class="d-flex flex-wrap gap-2">
+    <% if (def && def.run) { %>
+      <form method="post" action="/integrations/<%= c.id %>/run"><input type="hidden" name="_csrf" value="<%= req.csrf %>">
+        <button class="btn btn-primary"><i class="bi bi-play-fill me-1"></i>Şimdi çalıştır</button></form>
+    <% } %>
+    <% if (def && def.test) { %>
+      <form method="post" action="/integrations/<%= c.id %>/test"><input type="hidden" name="_csrf" value="<%= req.csrf %>">
+        <button class="btn btn-outline-primary"><i class="bi bi-activity me-1"></i>Bağlantıyı test et</button></form>
+    <% } %>
+    <a href="/integrations/<%= c.id %>/edit" class="btn btn-outline-secondary"><i class="bi bi-pencil me-1"></i>Düzenle</a>
+    <form method="post" action="/integrations/<%= c.id %>/toggle"><input type="hidden" name="_csrf" value="<%= req.csrf %>">
+      <button class="btn btn-outline-<%= c.enabled ? 'warning' : 'success' %>"><%= c.enabled ? 'Kapat' : 'Aç' %></button></form>
+    <form method="post" action="/integrations/<%= c.id %>/delete" data-confirm="Entegrasyon silinsin mi? Bağlı <%= device_count %> cihaz silinmez, yalnızca bu entegrasyondan ayrılır.">
+      <input type="hidden" name="_csrf" value="<%= req.csrf %>"><button class="btn btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+  </div>
+  <% } %>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="kpi"><div class="kpi-label">Durum</div>
+    <div class="kpi-value fs-5"><span class="badge text-bg-<%= c.last_status === 'ok' ? 'success' : c.last_status === 'error' ? 'danger' : c.last_status === 'running' ? 'info' : 'secondary' %>"><%= { ok: 'Başarılı', error: 'Hata', running: 'Çalışıyor' }[c.last_status] || 'Henüz yok' %></span></div>
+    <div class="kpi-sub">son çalışma <%= h.ago(c.last_run_at) %></div></div></div>
+  <div class="col-6 col-lg-3"><div class="kpi"><div class="kpi-label">Son veri</div><div class="kpi-value fs-5"><%= h.ago(c.last_data_at) %></div><div class="kpi-sub"><%= h.fmtDate(c.last_data_at) %></div></div></div>
+  <div class="col-6 col-lg-3"><a class="kpi" href="/devices?connector=<%= c.id %>"><div class="kpi-label">Bağlı cihaz</div><div class="kpi-value"><%= h.num(device_count) %></div><div class="kpi-sub">listeyi aç</div></a></div>
+  <div class="col-6 col-lg-3"><a class="kpi" href="?status=unmatched#messages"><div class="kpi-label">Eşleşmeyen kimlik</div><div class="kpi-value <%= unmatched ? 'text-warning' : '' %>"><%= h.num(unmatched) %></div><div class="kpi-sub">sistemde kayıtlı olmayan cihaz</div></a></div>
+</div>
+<% if (c.last_message) { %><div class="alert alert-<%= c.last_status === 'error' ? 'danger' : 'light' %> border small"><strong>Son mesaj:</strong> <%= c.last_message %></div><% } %>
+
+<% if (usesToken || c.type === 'mqtt') { %>
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-box-arrow-in-down me-1"></i>Bağlantı bilgileri ve örnekler</span>
+    <% if (usesToken && isAdmin) { %>
+      <form method="post" action="/integrations/<%= c.id %>/token" data-confirm="Yeni token oluşturulsun mu? ESKİ TOKEN HEMEN GEÇERSİZ OLUR ve cihaz ayarlarının güncellenmesi gerekir.">
+        <input type="hidden" name="_csrf" value="<%= req.csrf %>"><button class="btn btn-sm btn-outline-warning"><i class="bi bi-arrow-repeat me-1"></i>Token yenile</button></form>
+    <% } %>
+  </div>
+  <div class="card-body">
+    <% if (usesToken) { %>
+      <p class="small mb-2">Token: <code><%= token ? token : (c.ingest_token_hint ? c.ingest_token_hint + '…' : 'yok') %></code>
+        <% if (!token) { %><span class="text-body-secondary">— tam token yalnızca oluşturulduğunda gösterilir; örneklerde <code>&lt;TOKEN&gt;</code> yerine kendi tokenınızı yazın.</span><% } %></p>
+    <% } %>
+
+    <% if (c.type === 'http-push') { %>
+      <p class="small mb-1"><strong>Adres:</strong> <code>POST <%= url %></code> (ya da <code>POST <%= baseUrl %>/ingest</code> + <code>Authorization: Bearer &lt;TOKEN&gt;</code>)</p>
+<pre class="code">curl -X POST '<%= url %>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "device": { "imei": "861234567890123" },
+    "ts": "2026-11-30T10:00:00+03:00",
+    "values": { "volume": 123.456, "battery_pct": 87, "pressure": 3.2 },
+    "rssi": -95
+  }'
+
+# Toplu: { "messages": [ {...}, {...} ] }
+# Data logger (zaman damgalı çok örnek):
+# { "device": "imei:861234567890123", "series": [ { "ts": "...", "values": { "volume": 1.2 } } ] }</pre>
+    <% } else if (c.type === 'chirpstack') { %>
+      <ol class="small mb-2">
+        <li>ChirpStack'te uygulamayı açın → <strong>Integrations → HTTP</strong> → ekle.</li>
+        <li><strong>Payload encoding:</strong> JSON · <strong>Event endpoint URL:</strong> <code><%= url %></code></li>
+        <li>Cihazların DevEUI'si sistemde cihaza kimlik olarak (<code>dev_eui</code>) kayıtlı olmalı. Değerler cihaz profilindeki codec çıktısından (<code>object</code>) alınır.</li>
+      </ol>
+<pre class="code">curl -X POST '<%= url %>?event=up' -H 'Content-Type: application/json' \
+  -d '{"deviceInfo":{"devEui":"000019c640002381"},"time":"2026-11-30T07:06:48Z",
+       "object":{"volume":21.29,"battery":90},
+       "rxInfo":[{"gatewayId":"34fa40fffe2db235","rssi":-118,"snr":-6.5}],
+       "txInfo":{"modulation":{"lora":{"spreadingFactor":12}}}}'</pre>
+    <% } else if (c.type === 'mbus-http') { %>
+      <p class="small mb-1">M-Bus konsantratörü / data logger okuduğu ham çerçeveleri HEX olarak yollar<%= c.config && c.config.wireless ? ' (wM-Bus, şifresiz)' : '' %>. Sayaçlar sistemde <code>mbus_secondary</code> (8 haneli kimlik) ya da <code>meter_number</code> kimliğiyle kayıtlı olmalı.</p>
+<pre class="code">curl -X POST '<%= url %>' -H 'Content-Type: application/json' \
+  -d '{ "frames": ["6815156808017278563412...16", "68..."], "gateway": "mbus-master-1" }'
+
+# ya da düz metin, satır başına bir çerçeve:
+curl -X POST '<%= url %>' -H 'Content-Type: text/plain' --data-binary @cerceveler.txt</pre>
+    <% } else if (c.type === 'udp') { %>
+      <p class="small mb-1">İşçide <code>UDP_PORT</code> açık olmalı (docker-compose'da varsayılan 5683/udp). Paket tek bir JSON'dur, <code>key</code> alanı tokendır. Cevap: <code>OK</code> ya da <code>ERR &lt;neden&gt;</code>.</p>
+<pre class="code">{"key":"<%= tok %>","device":{"imei":"861234567890123"},"values":{"volume":12.345,"battery_pct":80}}
+
+# test:  echo -n '{"key":"<%= tok %>","imei":"861234567890123","values":{"volume":1.5}}' | nc -u -w1 <%= host %> 5683</pre>
+    <% } else if (c.type === 'mqtt') { %>
+      <p class="small mb-1">İşçi <code><%= (c.config && c.config.url) || 'MQTT_URL (sistemin kendi broker\'ı)' %></code> adresine bağlanır ve
+        <code><%= (c.config && c.config.topic) || '#' %></code> konusuna abone olur. Biçim: <code><%= (c.config && c.config.format) || 'generic-json' %></code>.</p>
+<pre class="code">mosquitto_pub -h <%= host %> -p 1883 -u &lt;kullanıcı&gt; -P &lt;şifre&gt; \
+  -t 'sdrs/<%= req.org.slug %>/imei:861234567890123/up' \
+  -m '{"values":{"volume":12.345,"battery_pct":80}}'</pre>
+      <p class="small text-body-secondary mb-0">Konudan cihaz kimliği almak için ayarlarda "Cihaz kimliği konudan alınsın" = 3 verin.</p>
+    <% } %>
+  </div>
+</div>
+<% } %>
+
+<div class="card mb-3" id="messages">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <span><i class="bi bi-inbox me-1"></i>Son ham mesajlar</span>
+    <div class="btn-group btn-group-sm">
+      <a class="btn btn-outline-secondary <%= !status ? 'active' : '' %>" href="?#messages">Tümü</a>
+      <a class="btn btn-outline-secondary <%= status === 'processed' ? 'active' : '' %>" href="?status=processed#messages">İşlendi</a>
+      <a class="btn btn-outline-secondary <%= status === 'unmatched' ? 'active' : '' %>" href="?status=unmatched#messages">Eşleşmedi</a>
+      <a class="btn btn-outline-secondary <%= status === 'error' ? 'active' : '' %>" href="?status=error#messages">Hata</a>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Zaman</th><th>Durum</th><th>Kimlik</th><th>Cihaz</th><th>İçerik</th></tr></thead>
+      <tbody>
+      <% for (const m of messages) { %>
+        <tr>
+          <td class="small"><%= h.fmtDate(m.received_at) %></td>
+          <td><span class="badge text-bg-<%= statusBadge(m.status) %>"><%= statusLabel(m.status) %></span></td>
+          <td class="small mono"><%= m.device_ref || '—' %></td>
+          <td class="small">
+            <% if (m.device_id) { %><a href="/devices/<%= m.device_id %>">#<%= m.device_id %></a>
+            <% } else if (m.status === 'unmatched' && m.device_ref && h.hasRole(req, 'operator')) { %>
+              <form method="post" action="/integrations/<%= c.id %>/create-device" class="d-flex gap-1">
+                <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                <input type="hidden" name="device_ref" value="<%= m.device_ref %>">
+                <select name="device_type_id" class="form-select form-select-sm" style="max-width: 190px" required>
+                  <% for (const t of deviceTypes) { %><option value="<%= t.id %>" <%= c.default_device_type_id === t.id ? 'selected' : '' %>><%= t.name %></option><% } %>
+                </select>
+                <button class="btn btn-sm btn-outline-success text-nowrap" title="Bu kimlikle cihaz oluştur"><i class="bi bi-plus-lg"></i> Cihaz oluştur</button>
+              </form>
+            <% } else { %>—<% } %>
+          </td>
+          <td class="td-wrap small" style="max-width: 420px">
+            <% if (m.error) { %><div class="text-danger"><%= m.error %></div><% } %>
+            <details><summary class="text-body-secondary">göster</summary><pre class="code mb-0 mt-1"><%= JSON.stringify(m.payload, null, 2).slice(0, 4000) %></pre></details>
+          </td>
+        </tr>
+      <% } %>
+      <% if (!messages.length) { %><tr><td colspan="5" class="text-center text-body-secondary py-4">Kayıt yok.
+        <%= def && def.kind === 'pull' ? 'Toplu sorgularda yalnızca hatalı/eşleşmeyen mesajlar arşivlenir.' : '' %></td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<% if (def && def.run) { %>
+<div class="card">
+  <div class="card-header"><i class="bi bi-clock-history me-1"></i>Çalıştırma geçmişi
+    <% if (c.schedule) { %><span class="small text-body-secondary fw-normal">— zamanlama <code><%= c.schedule %></code></span><% } %></div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Başlangıç</th><th>Durum</th><th class="text-end">Süre</th><th>Sonuç</th></tr></thead>
+      <tbody>
+      <% for (const r of runs) { %>
+        <tr>
+          <td class="small"><%= h.fmtDate(r.started_at) %></td>
+          <td><span class="badge text-bg-<%= r.status === 'ok' ? 'success' : r.status === 'error' ? 'danger' : 'info' %>"><%= { ok: 'Başarılı', error: 'Hata', running: 'Çalışıyor' }[r.status] %></span></td>
+          <td class="text-end small"><%= r.secs %> sn</td>
+          <td class="td-wrap small"><% if (r.error) { %><span class="text-danger"><%= r.error %></span><% } else { %><code class="small"><%= JSON.stringify(r.stats) %></code><% } %></td>
+        </tr>
+      <% } %>
+      <% if (!runs.length) { %><tr><td colspan="4" class="text-center text-body-secondary py-3">Henüz çalışmadı.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<% if (runs.some((r) => r.status === 'running')) { %><script>setTimeout(function () { location.reload(); }, 5000);</script><% } %>
+<% } %>
+<%- include('../partials/foot') %>

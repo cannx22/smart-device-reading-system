@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="tr" data-bs-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= title ? title + ' · ' : '' %>SDRS — Akıllı Cihaz Okuma Sistemi</title>
+<link rel="icon" href="/public/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css">
+<link rel="stylesheet" href="/vendor/bootstrap-icons/bootstrap-icons.min.css">
+<% if (typeof leaflet !== 'undefined' && leaflet) { %><link rel="stylesheet" href="/vendor/leaflet/leaflet.css"><% } %>
+<link rel="stylesheet" href="/public/app.css">
+<script>
+  // Tema: kayıtlı tercih yoksa sistem temasına uy
+  (function () {
+    try {
+      var t = localStorage.getItem('sdrs-theme');
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-bs-theme', t);
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body>
+<% if (req.user) { %>
+<% const nav = [
+     { href: '/',             icon: 'bi-speedometer2',   label: 'Pano' },
+     { href: '/map',          icon: 'bi-map',            label: 'Harita' },
+     { href: '/locations',    icon: 'bi-diagram-3',      label: 'Konumlar' },
+     { href: '/devices',      icon: 'bi-cpu',            label: 'Cihazlar' },
+     { href: '/alarms',       icon: 'bi-bell',           label: 'Alarmlar' },
+     { href: '/zones',        icon: 'bi-bounding-box',   label: 'Bölgeler (DMA)' },
+     { href: '/reports',      icon: 'bi-graph-up',       label: 'Raporlar' },
+     { href: '/gateways',     icon: 'bi-router',         label: 'Gateway\'ler' },
+     { href: '/integrations', icon: 'bi-plug',           label: 'Entegrasyonlar', min: 'operator' },
+     { href: '/admin',        icon: 'bi-gear',           label: 'Yönetim', min: 'admin' },
+   ];
+   const active = (href) => href === '/' ? req.url === '/' : req.url.startsWith(href); %>
+<div class="app-shell">
+  <aside class="app-sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="sidebar">
+    <div class="sidebar-brand">
+      <i class="bi bi-droplet-half"></i>
+      <div>
+        <div class="fw-bold lh-1">SDRS</div>
+        <div class="small text-body-secondary lh-1 mt-1">Akıllı Cihaz Okuma</div>
+      </div>
+      <button type="button" class="btn-close d-lg-none ms-auto" data-bs-dismiss="offcanvas" data-bs-target="#sidebar"></button>
+    </div>
+    <nav class="sidebar-nav">
+      <% for (const n of nav) { if (n.min && !h.hasRole(req, n.min)) continue; %>
+        <a href="<%= n.href %>" class="<%= active(n.href) ? 'active' : '' %>"><i class="bi <%= n.icon %>"></i><span><%= n.label %></span></a>
+      <% } %>
+    </nav>
+    <div class="sidebar-foot small text-body-secondary">
+      <a href="/docs" class="text-reset"><i class="bi bi-book me-1"></i>Kullanım ve entegrasyon</a>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <header class="app-topbar">
+      <button class="btn btn-sm btn-outline-secondary d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="Menü">
+        <i class="bi bi-list"></i>
+      </button>
+      <% if (req.memberships.length > 1) { %>
+      <form method="post" action="/org/switch" class="org-switch">
+        <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+        <select name="org_id" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Kurum">
+          <% for (const m of req.memberships) { %>
+            <option value="<%= m.id %>" <%= req.org && m.id === req.org.id ? 'selected' : '' %>><%= m.name %></option>
+          <% } %>
+        </select>
+      </form>
+      <% } else if (req.org) { %>
+      <div class="fw-semibold text-truncate"><i class="bi bi-building me-1 text-primary"></i><%= req.org.name %></div>
+      <% } %>
+      <div class="ms-auto d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-outline-secondary" id="themeToggle" title="Açık / koyu tema"><i class="bi bi-circle-half"></i></button>
+        <div class="dropdown">
+          <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">
+            <i class="bi bi-person-circle me-1"></i><span class="d-none d-sm-inline"><%= req.user.full_name || req.user.username %></span>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li><span class="dropdown-item-text small text-body-secondary"><%= h.ROLE_LABELS[req.role] || '' %><%= req.user.is_superadmin ? ' · Platform yöneticisi' : '' %></span></li>
+            <li><a class="dropdown-item" href="/profile"><i class="bi bi-key me-2"></i>Şifre değiştir</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                <button class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Çıkış</button>
+              </form>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </header>
+    <main class="app-content">
+      <% if (flash) { %>
+        <div class="alert alert-<%= flash.type === 'error' ? 'danger' : flash.type %> alert-dismissible fade show" role="alert">
+          <%= flash.message %>
+          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+      <% } %>
+<% } else { %>
+<main class="auth-content">
+<% } %>

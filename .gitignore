@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+imports/
+*.sql
+!migrations/*.sql
+.DS_Store
+Thumbs.db
+coverage/

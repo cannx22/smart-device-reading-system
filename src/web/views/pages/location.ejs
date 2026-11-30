@@ -1,0 +1,305 @@
+<%- include('../partials/head') %>
+<% const isOp = h.hasRole(req, 'operator'), isTech = h.hasRole(req, 'technician');
+   const STATUS_BADGE = { planned: 'secondary', in_progress: 'info', done: 'success', inactive: 'dark' };
+   const unitClass = (u) => !u.device_id ? 'st-empty' : (u.flags && u.flags.water_taken) ? 'st-water' : 'st-' + (u.comm_status || 'never');
+   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+   const safeJson = (o) => JSON.stringify(o).replace(/</g, '\\u003c'); %>
+
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb small mb-2">
+    <li class="breadcrumb-item"><a href="/locations">Konumlar</a></li>
+    <% for (const c of crumbs) { %>
+      <% if (c.id === loc.id) { %><li class="breadcrumb-item active"><%= c.name %></li>
+      <% } else { %><li class="breadcrumb-item"><a href="/locations/<%= c.id %>"><%= c.name %></a></li><% } %>
+    <% } %>
+  </ol>
+</nav>
+
+<div class="page-head">
+  <div>
+    <h1>
+      <i class="bi <%= loc.kind === 'building' ? 'bi-building' : loc.kind === 'unit' ? 'bi-door-closed' : ['pump_station','reservoir','well','treatment_plant','valve_chamber','facility','point'].includes(loc.kind) ? 'bi-buildings' : 'bi-geo-alt' %> me-2"></i><%= loc.name %>
+    </h1>
+    <div class="small text-body-secondary mt-1 d-flex flex-wrap gap-2 align-items-center">
+      <span class="badge text-bg-light border"><%= kindLabels[loc.kind] %></span>
+      <span class="badge text-bg-<%= STATUS_BADGE[loc.status] %>"><%= h.LOCATION_STATUS_LABELS[loc.status] %></span>
+      <% if (loc.code) { %><span class="mono"><%= loc.code %></span><% } %>
+      <% if (loc.address) { %><span><i class="bi bi-signpost me-1"></i><%= loc.address %></span><% } %>
+      <% if (loc.latitude !== null && loc.longitude !== null) { %>
+        <a href="https://maps.google.com/?q=<%= loc.latitude %>,<%= loc.longitude %>" target="_blank" rel="noopener"><i class="bi bi-geo-alt-fill me-1"></i><%= Number(loc.latitude).toFixed(5) %>, <%= Number(loc.longitude).toFixed(5) %></a>
+      <% } %>
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <% if (isTech && loc.kind === 'building') { %>
+      <form method="post" action="/locations/<%= loc.id %>/status">
+        <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+        <% if (loc.status !== 'done') { %>
+          <input type="hidden" name="status" value="done">
+          <button class="btn btn-sm btn-success" data-confirm="&quot;<%= loc.name %>&quot; binasının montajı tamamlandı olarak işaretlensin mi?"><i class="bi bi-check2-circle me-1"></i>Montaj tamamlandı</button>
+        <% } else { %>
+          <input type="hidden" name="status" value="in_progress">
+          <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i>Tamamlandı işaretini kaldır</button>
+        <% } %>
+      </form>
+    <% } %>
+    <% if (isTech && loc.kind !== 'unit') { %>
+      <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addDeviceModal"><i class="bi bi-cpu me-1"></i>Cihaz ekle</button>
+    <% } %>
+    <% if (isOp) { %>
+      <div class="dropdown">
+        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-three-dots"></i> İşlemler</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <% if (loc.kind !== 'unit') { %>
+            <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#newLocationModal"><i class="bi bi-plus-circle me-2"></i>Alt konum ekle</a></li>
+          <% } %>
+          <% if (loc.kind === 'building') { %>
+            <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#bulkUnitsModal"><i class="bi bi-grid-3x3-gap me-2"></i>Toplu daire ekle</a></li>
+          <% } %>
+          <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#editLocationModal"><i class="bi bi-pencil me-2"></i>Düzenle / taşı</a></li>
+          <li><a class="dropdown-item" href="/devices?location=<%= loc.id %>"><i class="bi bi-list-ul me-2"></i>Cihaz listesi</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item text-danger" href="#" data-bs-toggle="modal" data-bs-target="#deleteLocationModal"><i class="bi bi-trash me-2"></i>Sil</a></li>
+        </ul>
+      </div>
+    <% } else { %>
+      <a class="btn btn-sm btn-outline-secondary" href="/devices?location=<%= loc.id %>"><i class="bi bi-list-ul me-1"></i>Cihaz listesi</a>
+    <% } %>
+  </div>
+</div>
+
+<% if (units.length) { %>
+<!-- ── Saha ekranı: daire kartları ─────────────────────────────── -->
+<div class="card mb-3">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <span><i class="bi bi-grid-3x3-gap me-1"></i>Daireler
+      <span class="text-body-secondary fw-normal small ms-1">
+        <%= uStats.withDevice %>/<%= uStats.total %> sayaçlı · <span class="text-success"><%= uStats.ok %> veri geliyor</span>
+        <% if (uStats.water) { %>· <span class="text-primary"><%= uStats.water %> su almış</span><% } %>
+      </span>
+    </span>
+    <input type="search" id="unitFilter" class="form-control form-control-sm" style="width: 200px" placeholder="Daire / sayaç no süz...">
+  </div>
+  <div class="card-body">
+    <div class="progress mb-2" style="height: 6px" title="Sayaç takılan daire oranı">
+      <div class="progress-bar bg-success" style="width: <%= pct(uStats.withDevice, uStats.total) %>%"></div>
+    </div>
+    <div class="d-flex flex-wrap gap-3 small text-body-secondary mb-3">
+      <span><span class="dot dot-ok"></span> Veri geliyor</span>
+      <span><span class="dot dot-stale"></span> Veri gecikmiş</span>
+      <span><span class="dot dot-error"></span> Veri yok</span>
+      <span><span class="dot" style="background:#0d6efd"></span> Su almış</span>
+      <span><span class="dot" style="border:1px dashed #999"></span> Sayaç yok — tıkla, tak</span>
+    </div>
+    <div class="unit-grid" id="unitGrid">
+      <% for (const u of units) { %>
+        <% const data = { id: u.id, name: u.name, floor: u.floor,
+             device: u.device_id ? { id: u.device_id, serial: u.serial_no, meter_number: u.meter_number, comm: u.comm_status,
+               message: u.comm_message, last_seen: u.last_seen_at, volume: u.volume, water: !!(u.flags && u.flags.water_taken),
+               notes: u.notes, type_id: u.device_type_id, type_name: u.type_name, decoder: u.decoder } : null }; %>
+        <div class="unit-card <%= unitClass(u) %>" data-unit="<%= JSON.stringify(data) %>"
+             data-search="<%= (u.name + ' ' + (u.serial_no || '') + ' ' + (u.meter_number || '')).toLowerCase() %>" tabindex="0" role="button">
+          <div class="u-name text-truncate"><%= u.name %></div>
+          <% if (u.device_id) { %>
+            <div class="u-code"><%= (u.meter_number || u.serial_no || '').toUpperCase() %></div>
+            <div class="u-val"><%= u.volume !== null && u.volume !== undefined ? h.num(u.volume, 3) + ' m³' : '—' %></div>
+            <div class="u-time"><%= u.last_seen_at ? h.fmtDate(u.last_seen_at) : 'veri yok' %></div>
+          <% } else { %>
+            <div class="small text-body-secondary mt-1"><i class="bi bi-plus-circle"></i> Sayaç tak</div>
+          <% } %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</div>
+<% } else if (loc.kind === 'building') { %>
+<div class="card mb-3"><div class="card-body empty-state">
+  <i class="bi bi-grid-3x3-gap"></i>Bu binada henüz daire yok.
+  <% if (isOp) { %><div class="mt-2"><button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#bulkUnitsModal"><i class="bi bi-grid-3x3-gap me-1"></i>Toplu daire ekle</button></div><% } %>
+</div></div>
+<% } %>
+
+<% if (children.length || childCount || q) { %>
+<div class="card mb-3">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <span><i class="bi bi-diagram-3 me-1"></i>Alt konumlar <span class="text-body-secondary fw-normal small">(<%= h.num(childCount) %>)</span></span>
+    <form method="get" class="d-flex gap-2">
+      <input type="search" name="q" value="<%= q %>" class="form-control form-control-sm" style="width: 200px" placeholder="Ad / kod ara...">
+      <button class="btn btn-sm btn-outline-primary"><i class="bi bi-search"></i></button>
+    </form>
+  </div>
+  <%- include('../partials/location-table', { rows: children, kindLabels, empty: 'Sonuç yok.' }) %>
+  <% const lastPage = Math.max(1, Math.ceil(childCount / perPage)); if (lastPage > 1 && !q) { %>
+    <div class="card-footer d-flex justify-content-between align-items-center small">
+      <span>Sayfa <%= page %> / <%= lastPage %></span>
+      <div class="btn-group btn-group-sm">
+        <a class="btn btn-outline-secondary <%= page <= 1 ? 'disabled' : '' %>" href="?page=<%= page - 1 %>">Önceki</a>
+        <a class="btn btn-outline-secondary <%= page >= lastPage ? 'disabled' : '' %>" href="?page=<%= page + 1 %>">Sonraki</a>
+      </div>
+    </div>
+  <% } %>
+</div>
+<% } %>
+
+<% if (devices.length || loc.kind !== 'building') { %>
+<div class="card mb-3">
+  <div class="card-header"><i class="bi bi-cpu me-1"></i>Bu konumdaki cihazlar</div>
+  <% if (devices.length) { %>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead><tr><th>Cihaz</th><th>Tür</th><th>Haberleşme</th><th>Son veri</th><th>Son değerler</th></tr></thead>
+      <tbody>
+        <% for (const d of devices) { %>
+          <tr>
+            <td><a href="/devices/<%= d.id %>" class="fw-semibold"><%= d.name || d.serial_no || ('#' + d.id) %></a>
+              <% if (d.name && d.serial_no) { %><div class="small mono text-body-secondary"><%= d.serial_no %></div><% } %></td>
+            <td class="small"><i class="bi <%= h.CATEGORY_ICONS[d.category] %> me-1"></i><%= d.type_name %></td>
+            <td><%- h.commBadge(d.comm_status, d.comm_message) %></td>
+            <td class="small"><%= h.ago(d.last_seen_at) %></td>
+            <td class="td-wrap small">
+              <% for (const l of d.latest.slice(0, 6)) { %>
+                <span class="me-2 text-nowrap"><span class="text-body-secondary"><%= l.name %>:</span> <strong><%= h.formatValue(l, l.value) %></strong></span>
+              <% } %>
+              <% if (!d.latest.length) { %><span class="text-body-secondary">—</span><% } %>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+  <% } else { %>
+    <div class="card-body empty-state py-4"><i class="bi bi-cpu"></i>Bu konuma doğrudan bağlı cihaz yok.</div>
+  <% } %>
+</div>
+<% } %>
+
+<!-- ── Daire / cihaz modalı (JS doldurur) ─────────────────────────── -->
+<div class="modal fade" id="unitModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="unitModalTitle">Daire</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body" id="unitModalBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Bu konuma cihaz ekle ──────────────────────────────────────── -->
+<% if (isTech) { %>
+<div class="modal fade" id="addDeviceModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form method="post" action="/locations/<%= loc.id %>/devices" class="modal-content">
+      <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-cpu me-2"></i>Cihaz ekle — <%= loc.name %></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="mb-2"><label class="form-label">Cihaz tipi</label>
+          <select name="type_id" class="form-select" required>
+            <% let lastCat = null; for (const t of types) { if (t.category !== lastCat) { if (lastCat !== null) { %></optgroup><% } lastCat = t.category; %><optgroup label="<%= h.CATEGORY_LABELS[t.category] %>"><% } %>
+              <option value="<%= t.id %>" <%= t.id === defType && loc.kind === 'unit' ? 'selected' : '' %>><%= t.name %></option>
+            <% } if (lastCat !== null) { %></optgroup><% } %>
+          </select></div>
+        <div class="mb-2"><label class="form-label">Ad <span class="small text-body-secondary">(ör. "Giriş debimetresi")</span></label><input name="name" class="form-control" maxlength="200"></div>
+        <div class="mb-2"><label class="form-label">Sayaç / seri no</label><input name="meter_number" class="form-control mono text-uppercase" maxlength="40"></div>
+        <div class="row g-2 mb-2">
+          <div class="col-5"><label class="form-label">Ek kimlik türü</label>
+            <select name="id_kind" class="form-select"><option value="">—</option>
+              <% for (const [k, label] of Object.entries({ dev_eui: 'LoRaWAN DevEUI', imei: 'IMEI (NB-IoT)', iccid: 'ICCID', mbus_secondary: 'M-Bus ikincil adres', mbus_primary: 'M-Bus birincil adres', modbus: 'Modbus', external: 'Dış sistem kimliği' })) { %><option value="<%= k %>"><%= label %></option><% } %>
+            </select></div>
+          <div class="col-7"><label class="form-label">Kimlik değeri</label><input name="id_value" class="form-control mono"></div>
+        </div>
+        <div class="mb-2"><label class="form-label">Not</label><input name="notes" class="form-control" maxlength="500"></div>
+        <div class="small text-body-secondary">Gelen veri cihaza bu kimliklerle eşleşir. Polymeter sayaçlarda DevEUI sayaç no'dan otomatik türetilir.</div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Vazgeç</button><button class="btn btn-primary">Ekle</button></div>
+    </form>
+  </div>
+</div>
+<% } %>
+
+<% if (isOp) { %>
+  <%- include('../partials/location-form', { kinds, kindLabels, parents: [{ id: loc.id, name: loc.name, kind: loc.kind }], parentId: loc.id, defaultKind: childDefault }) %>
+
+  <!-- Toplu daire -->
+  <div class="modal fade" id="bulkUnitsModal" tabindex="-1">
+    <div class="modal-dialog">
+      <form method="post" action="/locations/<%= loc.id %>/bulk-units" class="modal-content">
+        <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+        <div class="modal-header"><h5 class="modal-title"><i class="bi bi-grid-3x3-gap me-2"></i>Toplu daire ekle</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <div class="row g-2">
+            <div class="col-4"><label class="form-label">Kat sayısı</label><input type="number" name="floors" class="form-control" min="1" max="100" value="5" required></div>
+            <div class="col-4"><label class="form-label">Kattaki daire</label><input type="number" name="per_floor" class="form-control" min="1" max="100" value="4" required></div>
+            <div class="col-4"><label class="form-label">İlk kat no</label><input type="number" name="start_floor" class="form-control" min="-5" max="100" value="1"></div>
+            <div class="col-12"><label class="form-label">Adlandırma</label>
+              <select name="pattern" class="form-select" id="bulkPattern">
+                <option value="seq">Sıralı: 1, 2, 3 ...</option>
+                <option value="floor_no">Kat 1 No 1, Kat 1 No 2 ...</option>
+                <option value="dash">1-1, 1-2, 2-1 ...</option>
+                <option value="custom">Özel desen</option>
+              </select></div>
+            <div class="col-12 d-none" id="bulkCustomWrap"><label class="form-label">Desen <span class="small text-body-secondary">{kat} {no} {sira}</span></label>
+              <input name="custom" class="form-control" placeholder="D{sira}"></div>
+          </div>
+          <div class="small text-body-secondary mt-2">Aynı adla zaten var olan daireler atlanır. Zemin kat için ilk kat no = 0.</div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Vazgeç</button><button class="btn btn-primary">Ekle</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Düzenle -->
+  <div class="modal fade" id="editLocationModal" tabindex="-1">
+    <div class="modal-dialog">
+      <form method="post" action="/locations/<%= loc.id %>" class="modal-content">
+        <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+        <div class="modal-header"><h5 class="modal-title"><i class="bi bi-pencil me-2"></i>Konumu düzenle</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <div class="row g-2">
+            <div class="col-sm-6"><label class="form-label">Tür</label>
+              <select name="kind" class="form-select"><% for (const k of kinds) { %><option value="<%= k %>" <%= k === loc.kind ? 'selected' : '' %>><%= kindLabels[k] %></option><% } %></select></div>
+            <div class="col-sm-6"><label class="form-label">Üst konum</label>
+              <select name="parent_id" class="form-select">
+                <option value="" <%= !loc.parent_id ? 'selected' : '' %>>— En üst seviye —</option>
+                <% for (const p of parents) { %><option value="<%= p.id %>" <%= p.id === loc.parent_id ? 'selected' : '' %>><%= p.name %> (<%= kindLabels[p.kind] %>)</option><% } %>
+              </select></div>
+            <div class="col-sm-8"><label class="form-label">Ad</label><input name="name" class="form-control" value="<%= loc.name %>" required></div>
+            <div class="col-sm-4"><label class="form-label">Kod</label><input name="code" class="form-control" value="<%= loc.code || '' %>"></div>
+            <div class="col-12"><label class="form-label">Adres</label><input name="address" class="form-control" value="<%= loc.address || '' %>"></div>
+            <div class="col-4"><label class="form-label">Kat</label><input name="floor" type="number" class="form-control" value="<%= loc.floor ?? '' %>"></div>
+            <div class="col-4"><label class="form-label">Enlem</label><input name="latitude" class="form-control mono" value="<%= loc.latitude ?? '' %>"></div>
+            <div class="col-4"><label class="form-label">Boylam</label><input name="longitude" class="form-control mono" value="<%= loc.longitude ?? '' %>"></div>
+            <div class="col-12"><button type="button" class="btn btn-sm btn-outline-secondary" data-geo-fill><i class="bi bi-crosshair me-1"></i>Konumumu kullan</button></div>
+          </div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Vazgeç</button><button class="btn btn-primary">Kaydet</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Sil -->
+  <div class="modal fade" id="deleteLocationModal" tabindex="-1">
+    <div class="modal-dialog">
+      <form method="post" action="/locations/<%= loc.id %>/delete" class="modal-content">
+        <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+        <div class="modal-header"><h5 class="modal-title text-danger"><i class="bi bi-trash me-2"></i>Konumu sil</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <p><strong><%= loc.name %></strong> silinecek. Alt konumları da silinir; takılı cihazlar silinmez, "söküldü" olarak konumsuz kalır.</p>
+          <div class="form-check"><input class="form-check-input" type="checkbox" name="force" value="1" id="forceDel">
+            <label class="form-check-label" for="forceDel">Alt konumlar ve cihaz bağlantıları dahil silmeyi onaylıyorum</label></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Vazgeç</button><button class="btn btn-danger">Sil</button></div>
+      </form>
+    </div>
+  </div>
+<% } %>
+
+<script>
+  window.LOC = <%- safeJson({ id: loc.id, canTech: isTech, canOp: isOp, defType,
+    types: types.map((t) => ({ id: t.id, name: t.name, category: t.category, decoder: t.decoder })),
+    categoryLabels: h.CATEGORY_LABELS }) %>;
+</script>
+<%- include('../partials/foot') %>

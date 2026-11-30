@@ -1,0 +1,72 @@
+// ═══════════════════════════════════════════════════════════════════════
+// PUSH bağlayıcıları — cihaz, ağ sunucusu ya da konsantratör veriyi BİZE yollar.
+// Her bağlayıcının kendine ait gizli bir adresi olur:
+//     POST {PUBLIC_URL}/ingest/{token}
+// (token yerine "Authorization: Bearer {token}" başlığı ile /ingest de kullanılabilir.)
+// MQTT ve UDP aynı token ile çalışır (bkz. worker).
+// ═══════════════════════════════════════════════════════════════════════
+const common = [
+    { key: 'aliases', label: 'Alan eşleme (JSON)', type: 'json', help: 'Cihazın alan adlarını ölçüm kodlarına eşler: {"sayac_endeks": "volume"}' },
+    { key: 'scale', label: 'Çarpanlar (JSON)', type: 'json', help: 'Birim dönüşümü: {"volume": 0.001} (litre → m³)' },
+];
+
+export const httpPush = {
+    type: 'http-push',
+    kind: 'push',
+    format: 'generic-json',
+    label: 'NB-IoT / Genel HTTP (JSON)',
+    description: 'NB-IoT sayaçlar, data logger\'lar, operatör IoT platformları ve diğer sistemler genel JSON biçimiyle HTTPS üzerinden veri yollar.',
+    configFields: common,
+    secretFields: [],
+};
+
+export const chirpstackPush = {
+    type: 'chirpstack',
+    kind: 'push',
+    format: 'chirpstack',
+    label: 'ChirpStack (LoRaWAN) HTTP entegrasyonu',
+    description: 'ChirpStack uygulamasına HTTP entegrasyonu eklenir; "up" olayları bu adrese gelir. Değerler cihaz profilindeki codec çıktısından alınır.',
+    configFields: common,
+    secretFields: [],
+};
+
+export const mbusPush = {
+    type: 'mbus-http',
+    kind: 'push',
+    format: 'mbus-hex',
+    label: 'M-Bus konsantratörü (HTTP, HEX çerçeve)',
+    description: 'Kablolu M-Bus master / data logger okuduğu ham çerçeveleri HEX olarak yollar; sistem EN 13757-3 çözücüsüyle değerleri çıkarır.',
+    configFields: [
+        { key: 'wireless', label: 'Kablosuz M-Bus (wM-Bus) çerçevesi', type: 'checkbox', help: 'Şifresiz wM-Bus çerçeveleri için işaretleyin.' },
+    ],
+    secretFields: [],
+};
+
+export const mqttStream = {
+    type: 'mqtt',
+    kind: 'stream',
+    label: 'MQTT abonesi',
+    description: 'İşçi (worker) MQTT broker\'ına bağlanıp konuya abone olur. Yerleşik broker veya dış broker kullanılabilir (ChirpStack MQTT, operatör platformu, gateway\'ler).',
+    configFields: [
+        { key: 'url', label: 'Broker adresi', type: 'text', help: 'Boş = sistemin kendi broker\'ı (MQTT_URL). ör. mqtts://broker.ornek.com:8883' },
+        { key: 'topic', label: 'Konu (topic)', type: 'text', required: true, default: 'sdrs/{org}/+/up',
+          help: 'Joker karakterler: + (tek seviye), # (çok seviye). Yerleşik broker\'da önerilen: sdrs/<kurum>/<cihaz>/up' },
+        { key: 'format', label: 'Mesaj biçimi', type: 'select', options: ['generic-json', 'chirpstack', 'mbus-hex', 'wmbus-hex'], default: 'generic-json' },
+        { key: 'device_from_topic', label: 'Cihaz kimliği konudan alınsın (seviye no)', type: 'number',
+          help: 'ör. sdrs/malatya/imei:8612.../up için 3. seviye → 3. Boş = mesajın içinden.' },
+        ...common,
+    ],
+    secretFields: [
+        { key: 'username', label: 'Kullanıcı adı' },
+        { key: 'password', label: 'Şifre' },
+    ],
+};
+
+export const udpStream = {
+    type: 'udp',
+    kind: 'stream',
+    label: 'UDP (NB-IoT, düşük güç)',
+    description: 'NB-IoT cihazlar UDP ile tek paket (JSON) yollar. Paket içinde "key" alanı bu bağlayıcının tokenı olmalıdır. İşçide UDP_PORT açık olmalı.',
+    configFields: common,
+    secretFields: [],
+};

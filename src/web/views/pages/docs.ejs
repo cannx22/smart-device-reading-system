@@ -1,0 +1,180 @@
+<%- include('../partials/head') %>
+<% const host = baseUrl.replace(/^https?:\/\//, '').replace(/[:/].*$/, ''); %>
+<div class="page-head"><h1><i class="bi bi-book me-2"></i>Kullanım ve entegrasyon rehberi</h1></div>
+<div class="row g-3">
+  <div class="col-lg-3 d-none d-lg-block">
+    <nav class="card position-sticky" style="top: 70px"><div class="card-body small docs-toc">
+      <a href="#mantik">1. Sistemin mantığı</a>
+      <a href="#saha">2. Saha montaj akışı</a>
+      <a href="#entegrasyon">3. Entegrasyonlar</a>
+      <a href="#json" class="ps-3">Genel JSON biçimi</a>
+      <a href="#kimlik" class="ps-3">Kimlik türleri</a>
+      <a href="#olcum" class="ps-3">Ölçüm kodları</a>
+      <a href="#chirpstack" class="ps-3">ChirpStack (LoRaWAN)</a>
+      <a href="#mbus" class="ps-3">M-Bus</a>
+      <a href="#mqtt" class="ps-3">MQTT</a>
+      <a href="#udp" class="ps-3">UDP (NB-IoT)</a>
+      <a href="#modbus" class="ps-3">Modbus TCP</a>
+      <a href="#bvt" class="ps-3">BVT Polymeter</a>
+      <a href="#httppull" class="ps-3">HTTP API'den çekme</a>
+      <a href="#alarm">4. Alarmlar</a>
+      <a href="#api">5. REST API</a>
+    </div></nav>
+  </div>
+  <div class="col-lg-9 docs">
+    <section class="card mb-3" id="mantik"><div class="card-body">
+      <h2>1. Sistemin mantığı</h2>
+      <ul>
+        <li><strong>Kurum:</strong> Sistemi kullanan belediye / su idaresi. Her kurum yalnızca kendi verisini görür. Bir kullanıcı birden fazla kurumda farklı rollerle olabilir (üst menüden kurum değiştirilir).</li>
+        <li><strong>Roller:</strong> Yönetici (her şey), Operatör (cihaz, konum, alarm, rapor, entegrasyonları görme), Teknisyen (saha montajı, alarm onayı), İzleyici (yalnızca görüntüleme).</li>
+        <li><strong>Konum ağacı:</strong> Bölge → mahalle → bina → daire/abone. Pompa istasyonu, depo, kuyu, arıtma, vana odası da konumdur. Cihazlar bir konuma takılır.</li>
+        <li><strong>Cihaz tipi:</strong> Cihazın türü (su sayacı, debimetre, basınç, seviye, klor, pompa, enerji, vana...), haberleşme protokolü ve ürettiği ölçümler. Yeni bir model için kod yazılmaz; <em>Yönetim → Cihaz tipleri</em>'nden tanımlanır.</li>
+        <li><strong>Ölçüm:</strong> Endeks (m³), debi, basınç, seviye, pil, RSSI, alarm bitleri... Her ölçümün sabit bir kodu vardır (aşağıdaki tablo).</li>
+        <li><strong>Cihaz kimlikleri:</strong> Bir cihazın dış dünyadaki numaraları (DevEUI, IMEI, M-Bus adresi, sayaç no...). Gelen veri bu kimliklerle cihaza eşlenir; bir cihazın birden çok kimliği olabilir.</li>
+        <li><strong>Entegrasyon (bağlayıcı):</strong> Bir veri kaynağı. Ya cihaz/ağ bize yollar (HTTP, MQTT, UDP) ya da sistem kendisi okur (BVT, Modbus, HTTP API).</li>
+        <li><strong>Veri hattı:</strong> Kaynak ne olursa olsun veri aynı adımlardan geçer: ham mesaj arşivi → kimlikten cihazı bul → ölçümleri kaydet → son değerleri ve haberleşme durumunu güncelle → sinyal kalitesi → alarmları değerlendir.</li>
+        <li><strong>Haberleşme durumu:</strong> <span class="badge text-bg-success">Veri geliyor</span> cihaz tipinin gecikme eşiği içinde veri var · <span class="badge text-bg-warning">Gecikmiş</span> eşik aşıldı · <span class="badge text-bg-secondary">Hiç veri yok</span> takıldı ama hiç veri gelmedi · <span class="badge text-bg-danger">Hata</span> kaynak hata bildirdi.</li>
+      </ul>
+    </div></section>
+
+    <section class="card mb-3" id="saha"><div class="card-body">
+      <h2>2. Saha montaj akışı</h2>
+      <ol>
+        <li><strong>Konumlar</strong>'dan bölgeyi ve binayı açın (yoksa ekleyin; binaya daireleri toplu oluşturabilirsiniz).</li>
+        <li>Daire kartına tıklayın → <strong>Cihaz tak</strong>: cihaz tipini seçin, sayaç üzerindeki numarayı girin (Polymeter için 8 haneli sayaç no yeterli, DevEUI otomatik oluşur).</li>
+        <li>Veri kaynağı (ör. BVT) cihazı bir sonraki çalışmada sorgular; kart yeşile döner. "Su almış" gibi saha işaretleri cihaz penceresinden verilir.</li>
+        <li>Binadaki bütün montajlar bitince binayı <strong>Tamamlandı</strong> olarak işaretleyin.</li>
+        <li>Sayaç değişiminde eski cihaz <em>söküldü</em> yapılır, yenisi takılır; geçmiş cihaz olaylarında kalır.</li>
+      </ol>
+    </div></section>
+
+    <section class="card mb-3" id="entegrasyon"><div class="card-body">
+      <h2>3. Entegrasyonlar</h2>
+      <p>Entegrasyonlar <a href="/integrations">Entegrasyonlar</a> sayfasından eklenir (yönetici). Push türlerinde (HTTP, ChirpStack, M-Bus, UDP) sistem gizli bir <strong>token</strong> üretir; veri şu adrese yollanır:</p>
+      <pre class="code">POST <%= baseUrl %>/ingest/&lt;TOKEN&gt;
+# ya da
+POST <%= baseUrl %>/ingest      (başlık: Authorization: Bearer &lt;TOKEN&gt;)</pre>
+      <p class="small text-body-secondary">Cevap: <code>{"ok":true,"received":N,"matched":N,"unmatched":N}</code>. Eşleşmeyen kimlikler entegrasyon sayfasında "Eşleşmedi" olarak listelenir ve tek tıkla cihaza dönüştürülebilir (ya da entegrasyonda "otomatik kayıt" açılır).</p>
+      <table class="table table-sm small">
+        <thead><tr><th>Tür</th><th>Açıklama</th></tr></thead>
+        <tbody><% for (const t of Object.values(TYPES)) { %><tr><td class="text-nowrap fw-semibold"><%= t.label %></td><td><%= t.description %></td></tr><% } %></tbody>
+      </table>
+
+      <h3 id="json">Genel JSON biçimi (NB-IoT, data logger, dış sistemler)</h3>
+      <p>Tek mesaj:</p>
+<pre class="code">curl -X POST '<%= baseUrl %>/ingest/&lt;TOKEN&gt;' -H 'Content-Type: application/json' -d '{
+  "device": { "imei": "861234567890123" },
+  "ts": "2026-11-30T10:00:00+03:00",
+  "values": { "volume": 123.456, "battery_pct": 87, "pressure": 3.2, "alarm_leak": 0 },
+  "rssi": -95
+}'</pre>
+      <p>Toplu (tek istekte çok cihaz):</p>
+<pre class="code">{ "messages": [
+    { "device": "imei:861234567890123", "values": { "volume": 10.5 } },
+    { "device": { "meter_number": "40012345" }, "values": { "volume": 77.12 } }
+] }</pre>
+      <p>Data logger (aynı cihazdan zaman damgalı çok örnek):</p>
+<pre class="code">{ "device": { "imei": "861234567890123" },
+  "series": [
+    { "ts": "2026-11-30T00:00:00+03:00", "values": { "volume": 100.10, "pressure": 3.1 } },
+    { "ts": "2026-11-30T01:00:00+03:00", "values": { "volume": 100.25, "pressure": 3.0 } }
+] }</pre>
+      <ul class="small">
+        <li><code>device</code> şunlardan biri olabilir: <code>{"imei": "..."}</code>, <code>"imei:861..."</code>, ya da üst seviyede <code>"imei": "..."</code>, <code>"dev_eui": "..."</code>, <code>"meter_number": "..."</code>.</li>
+        <li><code>ts</code> yoksa alınma anı kullanılır. Saat dilimi verin (<code>+03:00</code> ya da <code>Z</code>).</li>
+        <li>Alan adları farklıysa yaygın olanlar otomatik eşlenir (ör. <code>index</code>, <code>reading</code> → <code>volume</code>; <code>bat</code> → <code>battery_pct</code>; <code>index_litre</code> → litreden m³'e çevrilir). Kendi alanlarınız için entegrasyon ayarında <strong>Alan eşleme</strong> (<code>{"sayac_endeks": "volume"}</code>) ve <strong>Çarpan</strong> (<code>{"volume": 0.001}</code>) verin.</li>
+      </ul>
+      <details class="small mb-3"><summary>Otomatik eşlenen alan adları</summary>
+        <table class="table table-sm mt-2"><tbody>
+          <% for (const [code, names] of Object.entries(aliases)) { %><tr><td class="mono"><%= code === 'volume_liters' ? 'volume (÷1000)' : code %></td><td class="mono text-body-secondary"><%= names.join(', ') %></td></tr><% } %>
+        </tbody></table></details>
+
+      <h3 id="kimlik">Kimlik türleri</h3>
+      <table class="table table-sm small">
+        <thead><tr><th>Kod</th><th>Açıklama</th><th>Örnek</th></tr></thead>
+        <tbody>
+        <% const ex = { dev_eui: '000019c640002381', imei: '861234567890123', iccid: '8990011234567890123', mbus_secondary: '12345678 (veya 12345678pad)', mbus_primary: '5', meter_number: '40002381', serial: 'A123456', modbus: 'istasyon1', external: 'abone-55871' }; %>
+        <% for (const [k, l] of Object.entries(IDENTIFIER_KINDS)) { %><tr><td class="mono"><%= k %></td><td><%= l %></td><td class="mono text-body-secondary"><%= ex[k] || '' %></td></tr><% } %>
+        </tbody>
+      </table>
+
+      <h3 id="olcum">Ölçüm kodları</h3>
+      <div class="table-responsive"><table class="table table-sm small">
+        <thead><tr><th>Kod</th><th>Ad</th><th>Birim</th><th>Tür</th></tr></thead>
+        <tbody><% for (const m of metrics) { %><tr><td class="mono"><%= m.code %></td><td><%= m.name %></td><td><%= m.unit %></td>
+          <td class="text-body-secondary"><%= { counter: 'sayaç (artan)', gauge: 'anlık değer', state: 'durum 0/1' }[m.kind] %></td></tr><% } %></tbody>
+      </table></div>
+
+      <h3 id="chirpstack">ChirpStack (LoRaWAN)</h3>
+      <ol class="small">
+        <li><em>Entegrasyonlar → Yeni → ChirpStack</em> ekleyin, gösterilen adresi kopyalayın.</li>
+        <li>ChirpStack'te uygulama → <strong>Integrations → HTTP</strong>: Payload encoding <strong>JSON</strong>, Event endpoint URL olarak adresi girin.</li>
+        <li>Cihazlar sistemde <code>dev_eui</code> kimliğiyle kayıtlı olmalı. Ölçümler cihaz profilinin codec çıktısından (<code>object</code>) alınır; RSSI/SNR ve gateway bilgisi otomatik işlenir.</li>
+      </ol>
+
+      <h3 id="mbus">M-Bus (kablolu) ve wM-Bus</h3>
+      <p class="small">M-Bus master / data logger, sayaçlardan okuduğu ham uzun çerçeveleri (EN 13757-3) HEX olarak yollar. Sistem kimliği (8 haneli ikincil adres), üreticiyi, hacim, debi, sıcaklık, enerji, güç, basınç, çalışma süresi ve hata bayraklarını çözer. Sayaçları <code>mbus_secondary</code> ya da <code>meter_number</code> kimliğiyle kaydedin. Şifresiz wM-Bus için entegrasyon ayarında "Kablosuz M-Bus" işaretlenir (şifreli çerçeveler için AES anahtarı desteği yoktur).</p>
+<pre class="code">curl -X POST '<%= baseUrl %>/ingest/&lt;TOKEN&gt;' -H 'Content-Type: application/json' \
+  -d '{ "frames": ["68 1F 1F 68 08 01 72 ... 16"], "gateway": "mbus-master-1" }'
+# ya da düz metin, satır başına bir çerçeve (Content-Type: text/plain)</pre>
+
+      <h3 id="mqtt">MQTT</h3>
+      <p class="small">Sistemle birlikte bir MQTT broker'ı (Mosquitto) gelir. <em>MQTT abonesi</em> entegrasyonu bir konuya abone olur; dış broker adresi de verilebilir (ChirpStack MQTT, operatör platformu). Önerilen konu yapısı: <code>sdrs/&lt;kurum&gt;/&lt;kimlik&gt;/up</code> — kurumunuz için <code>sdrs/<%= req.org.slug %>/+/up</code>.</p>
+<pre class="code">mosquitto_pub -h <%= host %> -p 1883 -u &lt;kullanıcı&gt; -P &lt;şifre&gt; \
+  -t 'sdrs/<%= req.org.slug %>/imei:861234567890123/up' -m '{"values":{"volume":12.345}}'</pre>
+      <p class="small">Konudaki kimliği kullanmak için ayarda "Cihaz kimliği konudan alınsın" = 3 verin. Mesaj biçimi genel JSON, ChirpStack, M-Bus HEX ya da wM-Bus HEX olabilir.</p>
+
+      <h3 id="udp">UDP (NB-IoT, düşük güç)</h3>
+      <p class="small">Pil ömrü kritik NB-IoT cihazlar tek bir UDP paketi yollar. Paket JSON'dur ve <code>key</code> alanı entegrasyonun tokenıdır. Sunucu <code>OK</code> ya da <code>ERR &lt;neden&gt;</code> ile cevap verir. Port Coolify'da yayınlanan UDP portudur (varsayılan 5683).</p>
+<pre class="code">{"key":"&lt;TOKEN&gt;","device":{"imei":"861234567890123"},"values":{"volume":12.345,"battery_pct":80}}</pre>
+
+      <h3 id="modbus">Modbus TCP (sistemin kendisinin okuduğu cihazlar)</h3>
+      <p class="small">Pompa istasyonu PLC'leri, debimetreler, seviye/klor/enerji analizörleri. Entegrasyonda IP, port ve <strong>okuma haritası</strong> tanımlanır; sistem belirlenen aralıkla bağlanıp okur. Cihaza <code>modbus</code> kimliği (ör. <code>istasyon1</code>) ekleyin ve haritada <code>"device": "modbus:istasyon1"</code> yazın.</p>
+<pre class="code">[
+  { "device": "modbus:istasyon1", "metric": "pressure",     "fc": 3, "address": 100, "type": "f32",  "scale": 1 },
+  { "device": "modbus:istasyon1", "metric": "flow",         "fc": 3, "address": 102, "type": "f32" },
+  { "device": "modbus:istasyon1", "metric": "volume",       "fc": 3, "address": 104, "type": "u32",  "scale": 0.001 },
+  { "device": "modbus:istasyon1", "metric": "pump_running", "fc": 1, "address": 0 },
+  { "device": "modbus:depo1",     "metric": "level",        "fc": 4, "address": 0,   "type": "i16",  "scale": 0.01, "unit": 2 }
+]</pre>
+      <p class="small text-body-secondary">fc: 1 coil, 2 discrete input, 3 holding, 4 input register · type: u16, i16, u32, i32, f32, f64; word sırası ters cihazlarda u32le/i32le/f32le · değer = ham × scale + offset · unit: satıra özel birim no.</p>
+
+      <h3 id="bvt">BVT Polymeter Sorgu Servisi</h3>
+      <p class="small">Polymeter LoRaWAN sayaçları için BVT GraphQL servisi düzenli sorgulanır: önce bağlı tüm sayaçların durumu, endeksi ve son veri zamanı (1000'lik parçalar), sonra sırası gelen sayaçların son paketi (RSSI/SNR, gateway, alarm bitleri, vana). Sayaçlar bu entegrasyona bağlı olmalı (montajda otomatik). "Bu tarihten eski okumalar geçersiz" ayarı kampanya başlangıcından eski verileri "hiç veri yok" sayar.</p>
+
+      <h3 id="httppull">HTTP API'den çekme</h3>
+      <p class="small">Üretici bulutu ya da başka bir sistem JSON veriyorsa adres düzenli çağrılır; cevap genel JSON biçimine göre çözülür. Dizi bir alanın içindeyse "Mesaj dizisinin yolu" (ör. <code>data.items</code>) verilir.</p>
+    </div></section>
+
+    <section class="card mb-3" id="alarm"><div class="card-body">
+      <h2>4. Alarmlar</h2>
+      <ul class="small">
+        <li>Cihazın kendi alarm bitleri (<code>alarm_leak</code>, <code>alarm_burst</code>, <code>alarm_reverse_flow</code>, <code>alarm_tamper</code>, <code>alarm_battery</code>, <code>alarm_dry</code>, <code>alarm_fault</code>) 1 gelince alarm açılır, 0 gelince kendiliğinden kapanır.</li>
+        <li>Eşik kuralları (üst/alt sınır) veri geldiği anda; "veri gelmiyor" ve "gece tüketimi" kuralları saatte bir değerlendirilir.</li>
+        <li>Aynı cihaz ve kural için ikinci alarm açılmaz, tekrar sayısı artar. Teknisyen ve üstü alarmı <em>onaylar</em> (görüldü) ya da <em>kapatır</em>.</li>
+      </ul>
+    </div></section>
+
+    <section class="card mb-3" id="api"><div class="card-body">
+      <h2>5. REST API</h2>
+      <p class="small">Dış sistemler (faturalama, SCADA, raporlama) için. Anahtar <em>Yönetim → API anahtarları</em>'ndan oluşturulur; yetkiler: <code>read</code>, <code>write</code>, <code>ingest</code>. Her istekte başlık:</p>
+<pre class="code">Authorization: Bearer sdrs_xxxxxxxxxxxxxxxx</pre>
+<pre class="code">GET  <%= baseUrl %>/api/v1/devices?category=water_meter&amp;comm=stale&amp;page=1
+GET  <%= baseUrl %>/api/v1/devices/123
+GET  <%= baseUrl %>/api/v1/devices/123/measurements?metric=volume&amp;from=2026-11-01&amp;to=2026-11-30
+GET  <%= baseUrl %>/api/v1/locations
+GET  <%= baseUrl %>/api/v1/alarms?status=open
+POST <%= baseUrl %>/api/v1/devices          (write)
+POST <%= baseUrl %>/api/v1/measurements     (write / ingest — gövde: genel JSON biçimi)
+GET  <%= baseUrl %>/api/v1/openapi.json</pre>
+      <p class="small text-body-secondary mb-0">Tüm cevaplar JSON'dur; hatalar <code>{"error": "..."}</code> biçimindedir.</p>
+    </div></section>
+  </div>
+</div>
+<style>
+.docs h2 { font-size: 1.2rem; font-weight: 700; margin-bottom: .75rem; }
+.docs h3 { font-size: 1rem; font-weight: 700; margin-top: 1.4rem; scroll-margin-top: 70px; }
+.docs section { scroll-margin-top: 70px; }
+.docs-toc a { display: block; padding: .2rem 0; text-decoration: none; }
+</style>
+<%- include('../partials/foot') %>

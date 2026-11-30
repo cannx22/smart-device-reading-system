@@ -1,0 +1,106 @@
+<%- include('../partials/head') %>
+<% const canAct = h.hasRole(req, 'technician'); const back = req.url; %>
+<div class="page-head">
+  <h1><i class="bi bi-bell me-2"></i>Alarmlar</h1>
+  <div class="d-flex gap-2">
+    <span class="badge text-bg-danger align-self-center"><%= counts.critical %> kritik</span>
+    <span class="badge text-bg-warning align-self-center"><%= counts.open %> açık</span>
+    <span class="badge text-bg-info align-self-center"><%= counts.ack %> onaylı</span>
+    <% if (h.hasRole(req, 'operator')) { %><a href="/alarms/rules" class="btn btn-sm btn-outline-primary"><i class="bi bi-sliders me-1"></i>Kurallar</a><% } %>
+  </div>
+</div>
+
+<form class="row g-2 mb-3" method="get">
+  <div class="col-6 col-md-2">
+    <select name="status" class="form-select form-select-sm">
+      <% for (const [k, l] of [['active', 'Açık + onaylı'], ['open', 'Açık'], ['ack', 'Onaylı'], ['closed', 'Kapalı'], ['all', 'Tümü']]) { %>
+        <option value="<%= k %>" <%= status === k ? 'selected' : '' %>><%= l %></option><% } %>
+    </select>
+  </div>
+  <div class="col-6 col-md-2">
+    <select name="severity" class="form-select form-select-sm">
+      <option value="">Tüm önem dereceleri</option>
+      <% for (const s of ['critical', 'warning', 'info']) { %><option value="<%= s %>" <%= severity === s ? 'selected' : '' %>><%= h.SEVERITY_LABELS[s] %></option><% } %>
+    </select>
+  </div>
+  <div class="col-6 col-md-3">
+    <select name="category" class="form-select form-select-sm">
+      <option value="">Tüm cihaz türleri</option>
+      <% for (const [k, l] of Object.entries(CATEGORY_LABELS)) { %><option value="<%= k %>" <%= category === k ? 'selected' : '' %>><%= l %></option><% } %>
+    </select>
+  </div>
+  <div class="col-6 col-md-3"><input name="q" class="form-control form-control-sm" placeholder="Ara: mesaj, seri no, konum" value="<%= search %>"></div>
+  <div class="col-12 col-md-2 d-flex gap-1"><button class="btn btn-sm btn-primary flex-grow-1">Filtrele</button><a class="btn btn-sm btn-outline-secondary" href="/alarms">Temizle</a></div>
+</form>
+
+<form method="post" action="/alarms/action" id="bulkForm">
+  <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+  <input type="hidden" name="back" value="<%= back %>">
+  <% if (canAct) { %>
+  <div class="d-flex flex-wrap gap-2 mb-2 align-items-center">
+    <span class="small text-body-secondary">Seçilenler:</span>
+    <button class="btn btn-sm btn-outline-info" name="action" value="ack"><i class="bi bi-eye me-1"></i>Onayla (görüldü)</button>
+    <button class="btn btn-sm btn-outline-secondary" name="action" value="close" data-confirm-btn="Seçili alarmlar kapatılsın mı?"><i class="bi bi-check2-all me-1"></i>Kapat</button>
+  </div>
+  <% } %>
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0">
+        <thead><tr>
+          <% if (canAct) { %><th style="width: 32px"><input type="checkbox" class="form-check-input" id="selAll"></th><% } %>
+          <th>Önem</th><th>Mesaj</th><th>Cihaz / konum</th><th class="text-end">Tekrar</th><th>Açılış</th><th>Son</th><th>Durum</th><% if (canAct) { %><th></th><% } %>
+        </tr></thead>
+        <tbody>
+        <% for (const a of rows) { %>
+          <tr class="<%= a.status === 'closed' ? 'text-body-secondary' : '' %>">
+            <% if (canAct) { %><td><% if (a.status !== 'closed') { %><input type="checkbox" class="form-check-input sel" name="ids" value="<%= a.id %>"><% } %></td><% } %>
+            <td><span class="badge text-bg-<%= h.SEVERITY_COLORS[a.severity] %>"><%= h.SEVERITY_LABELS[a.severity] %></span></td>
+            <td class="td-wrap small" style="max-width: 360px"><%= a.message %></td>
+            <td class="small">
+              <% if (a.device_id) { %><a href="/devices/<%= a.device_id %>"><i class="bi <%= h.CATEGORY_ICONS[a.category] || 'bi-cpu' %> me-1"></i><%= a.serial_no || a.device_name || ('#' + a.device_id) %></a><% } else { %>—<% } %>
+              <% if (a.location_id) { %><br><a class="text-body-secondary" href="/locations/<%= a.location_id %>"><%= a.location_name %></a><% } %>
+            </td>
+            <td class="text-end"><%= a.occurrences %></td>
+            <td class="small"><%= h.fmtDate(a.opened_at) %></td>
+            <td class="small"><%= h.ago(a.last_seen_at) %></td>
+            <td class="small">
+              <% if (a.status === 'open') { %><span class="badge text-bg-warning">Açık</span>
+              <% } else if (a.status === 'ack') { %><span class="badge text-bg-info" title="<%= a.ack_name || '' %> · <%= h.fmtDate(a.ack_at) %>">Onaylı</span>
+              <% } else { %><span class="badge text-bg-secondary" title="<%= a.closed_name ? a.closed_name + ' · ' : 'otomatik · ' %><%= h.fmtDate(a.closed_at) %>">Kapalı</span><% } %>
+            </td>
+            <% if (canAct) { %>
+            <td class="text-end text-nowrap">
+              <% if (a.status === 'open') { %><button class="btn btn-sm btn-outline-info" form="f<%= a.id %>a" title="Onayla"><i class="bi bi-eye"></i></button><% } %>
+              <% if (a.status !== 'closed') { %><button class="btn btn-sm btn-outline-secondary" form="f<%= a.id %>c" title="Kapat"><i class="bi bi-check2"></i></button><% } %>
+            </td>
+            <% } %>
+          </tr>
+        <% } %>
+        <% if (!rows.length) { %><tr><td colspan="9"><div class="empty-state"><i class="bi bi-check-circle text-success"></i>Bu filtrede alarm yok.</div></td></tr><% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</form>
+<% if (canAct) { for (const a of rows) { if (a.status === 'closed') continue; %>
+  <form id="f<%= a.id %>a" method="post" action="/alarms/action" class="d-none"><input type="hidden" name="_csrf" value="<%= req.csrf %>"><input type="hidden" name="id" value="<%= a.id %>"><input type="hidden" name="action" value="ack"><input type="hidden" name="back" value="<%= back %>"></form>
+  <form id="f<%= a.id %>c" method="post" action="/alarms/action" class="d-none"><input type="hidden" name="_csrf" value="<%= req.csrf %>"><input type="hidden" name="id" value="<%= a.id %>"><input type="hidden" name="action" value="close"><input type="hidden" name="back" value="<%= back %>"></form>
+<% } } %>
+
+<% if (pg.pages > 1) { %>
+<nav class="mt-3"><ul class="pagination pagination-sm">
+  <li class="page-item <%= pg.page <= 1 ? 'disabled' : '' %>"><a class="page-link" href="<%= h.qs(req, { page: pg.page - 1 }) %>">‹</a></li>
+  <li class="page-item disabled"><span class="page-link"><%= pg.page %> / <%= pg.pages %> (<%= h.num(pg.total) %>)</span></li>
+  <li class="page-item <%= pg.page >= pg.pages ? 'disabled' : '' %>"><a class="page-link" href="<%= h.qs(req, { page: pg.page + 1 }) %>">›</a></li>
+</ul></nav>
+<% } %>
+<script>
+(function () {
+  var all = document.getElementById('selAll');
+  if (all) all.addEventListener('change', function () { document.querySelectorAll('.sel').forEach(function (c) { c.checked = all.checked; }); });
+  document.querySelectorAll('[data-confirm-btn]').forEach(function (b) {
+    b.addEventListener('click', function (e) { if (!confirm(b.dataset.confirmBtn)) e.preventDefault(); });
+  });
+})();
+</script>
+<%- include('../partials/foot') %>

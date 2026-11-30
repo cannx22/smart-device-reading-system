@@ -1,0 +1,291 @@
+<%- include('../partials/head') %>
+<% const isOp = h.hasRole(req, 'operator'), isTech = h.hasRole(req, 'technician');
+   const rssiClass = (r) => r === null || r === undefined ? 'secondary' : r >= -100 ? 'success' : r >= -112 ? 'warning' : r >= -120 ? 'orange' : 'danger';
+   const rssiLabel = (r) => r === null || r === undefined ? '—' : r >= -100 ? 'İyi' : r >= -112 ? 'Orta' : r >= -120 ? 'Zayıf' : 'Çok zayıf';
+   const EVENT_LABELS = { installed: 'Takıldı', removed: 'Söküldü', replaced: 'Değiştirildi', moved: 'Taşındı', status: 'Durum değişti',
+     note: 'Not', flag: 'İşaret', registered: 'Otomatik kaydedildi', identifier_changed: 'Sayaç no düzeltildi',
+     identifier_added: 'Kimlik eklendi', identifier_removed: 'Kimlik silindi', manual_reading: 'Elle okuma' };
+   const safeJson = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
+   const nowLocal = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 16); %>
+<style>.text-orange { color: #fd7e14 !important; } .bg-orange { background: #fd7e14 !important; }</style>
+
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb small mb-2">
+    <li class="breadcrumb-item"><a href="/devices">Cihazlar</a></li>
+    <% for (const c of crumbs) { %><li class="breadcrumb-item"><a href="/locations/<%= c.id %>"><%= c.name %></a></li><% } %>
+    <li class="breadcrumb-item active"><%= (d.serial_no || '#' + d.id).toUpperCase() %></li>
+  </ol>
+</nav>
+
+<div class="page-head">
+  <div>
+    <h1><i class="bi <%= h.CATEGORY_ICONS[d.category] %> me-2"></i><span class="mono"><%= (d.serial_no || '').toUpperCase() || ('Cihaz #' + d.id) %></span>
+      <% if (d.name) { %><span class="fs-5 text-body-secondary fw-normal ms-1"><%= d.name %></span><% } %></h1>
+    <div class="d-flex flex-wrap gap-2 mt-1 align-items-center">
+      <%- h.commBadge(d.comm_status, d.comm_message) %>
+      <span class="badge text-bg-<%= d.status === 'installed' ? 'primary' : d.status === 'faulty' ? 'danger' : 'secondary' %>"><%= h.DEVICE_STATUS_LABELS[d.status] %></span>
+      <% if (d.flags && d.flags.water_taken) { %><span class="badge text-bg-info"><i class="bi bi-droplet-fill me-1"></i>Su almış</span><% } %>
+      <span class="small text-body-secondary">Son veri: <strong title="<%= h.fmtDate(d.last_seen_at) %>"><%= h.ago(d.last_seen_at) %></strong></span>
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <% if (canLive && isTech) { %>
+      <button class="btn btn-sm btn-primary" id="liveBtn"><i class="bi bi-broadcast me-1"></i>Canlı sorgula</button>
+    <% } %>
+    <% if (isTech && d.status === 'installed' && d.category === 'water_meter') { %>
+      <form method="post" action="/devices/<%= d.id %>/flag" class="d-inline">
+        <input type="hidden" name="_csrf" value="<%= req.csrf %>"><input type="hidden" name="flag" value="water_taken">
+        <input type="hidden" name="value" value="<%= d.flags && d.flags.water_taken ? '0' : '1' %>">
+        <button class="btn btn-sm btn-outline-info"><i class="bi bi-droplet me-1"></i><%= d.flags && d.flags.water_taken ? 'Su almış işaretini kaldır' : 'Su almış işaretle' %></button>
+      </form>
+    <% } %>
+    <% if (isOp) { %><button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editDeviceModal"><i class="bi bi-pencil me-1"></i>Düzenle</button><% } %>
+    <% if (isTech && d.status === 'installed') { %>
+      <form method="post" action="/devices/<%= d.id %>/remove" class="d-inline" data-confirm="Cihaz sökülsün mü? Kayıt silinmez, &quot;söküldü&quot; olarak saklanır.">
+        <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+        <button class="btn btn-sm btn-outline-danger"><i class="bi bi-box-arrow-up me-1"></i>Sök</button>
+      </form>
+    <% } %>
+  </div>
+</div>
+
+<div id="liveResult"></div>
+
+<div class="row g-3">
+  <!-- Sol: bilgi + kimlikler + son değerler -->
+  <div class="col-xl-4">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-info-circle me-1"></i>Bilgi</div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0 table-kv">
+          <tr><th class="text-body-secondary fw-normal ps-3" style="width: 42%">Tip</th><td><%= d.type_name %> <span class="small text-body-secondary mono">(<%= d.type_code %>)</span></td></tr>
+          <% if (d.manufacturer || d.model) { %><tr><th class="text-body-secondary fw-normal ps-3">Üretici / model</th><td><%= [d.manufacturer, d.model].filter(Boolean).join(' / ') %></td></tr><% } %>
+          <tr><th class="text-body-secondary fw-normal ps-3">Kategori</th><td><%= h.CATEGORY_LABELS[d.category] %></td></tr>
+          <tr><th class="text-body-secondary fw-normal ps-3">Protokol</th><td class="text-uppercase small"><%= d.protocol %></td></tr>
+          <tr><th class="text-body-secondary fw-normal ps-3">Veri kaynağı</th><td><%= d.connector_name || '—' %></td></tr>
+          <tr><th class="text-body-secondary fw-normal ps-3">Konum</th><td><% if (d.location_id) { %><a href="/locations/<%= d.location_id %>"><%= d.location_name %></a><% } else { %>—<% } %></td></tr>
+          <tr><th class="text-body-secondary fw-normal ps-3">Montaj</th><td><%= h.fmtDate(d.installed_at) %></td></tr>
+          <tr><th class="text-body-secondary fw-normal ps-3">İlk veri</th><td><%= h.fmtDate(d.first_seen_at) %></td></tr>
+          <tr><th class="text-body-secondary fw-normal ps-3">Son veri</th><td><%= h.fmtDate(d.last_seen_at) %></td></tr>
+          <% if (d.comm_message) { %><tr><th class="text-body-secondary fw-normal ps-3">Kaynak mesajı</th><td class="td-wrap small"><%= d.comm_message %></td></tr><% } %>
+          <tr><th class="text-body-secondary fw-normal ps-3">Kaydeden</th><td><%= d.created_by_name || '—' %></td></tr>
+          <% if (d.notes) { %><tr><th class="text-body-secondary fw-normal ps-3">Not</th><td class="td-wrap"><%= d.notes %></td></tr><% } %>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-upc me-1"></i>Kimlikler</div>
+      <ul class="list-group list-group-flush">
+        <% for (const i of identifiers) { %>
+          <li class="list-group-item d-flex justify-content-between align-items-center py-2">
+            <div><div class="small text-body-secondary"><%= idKinds[i.kind] || i.kind %></div><code><%= i.value.toUpperCase() %></code></div>
+            <% if (isOp && identifiers.length > 1) { %>
+              <form method="post" action="/devices/<%= d.id %>/identifiers/delete" data-confirm="Bu kimlik silinsin mi? Bu kimlikle gelen veriler artık bu cihaza eşlenmez.">
+                <input type="hidden" name="_csrf" value="<%= req.csrf %>"><input type="hidden" name="kind" value="<%= i.kind %>"><input type="hidden" name="value" value="<%= i.value %>">
+                <button class="btn btn-sm btn-link text-danger p-0" title="Sil"><i class="bi bi-x-circle"></i></button>
+              </form>
+            <% } %>
+          </li>
+        <% } %>
+      </ul>
+      <% if (isOp) { %>
+      <div class="card-body border-top">
+        <form method="post" action="/devices/<%= d.id %>/identifiers" class="row g-2">
+          <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+          <div class="col-5"><select name="kind" class="form-select form-select-sm"><% for (const [k, v] of Object.entries(idKinds)) { %><option value="<%= k %>"><%= v %></option><% } %></select></div>
+          <div class="col-5"><input name="value" class="form-control form-control-sm mono" placeholder="değer" required></div>
+          <div class="col-2"><button class="btn btn-sm btn-outline-primary w-100" title="Ekle"><i class="bi bi-plus"></i></button></div>
+        </form>
+      </div>
+      <% } %>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-activity me-1"></i>Son değerler</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <tbody>
+          <% for (const l of latest) { %>
+            <tr class="<%= l.code.startsWith('alarm_') && l.value ? 'table-danger' : '' %>">
+              <td class="ps-3 text-body-secondary small"><%= l.name %></td>
+              <td class="fw-semibold text-end"><%= h.formatValue(l, l.value) %></td>
+              <td class="small text-body-secondary text-end pe-3" title="<%= h.fmtDate(l.ts) %>"><%= h.ago(l.ts) %></td>
+            </tr>
+          <% } %>
+          <% if (!latest.length) { %><tr><td class="text-center text-body-secondary py-3">Henüz veri yok.</td></tr><% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <% if (isTech) { %>
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-pencil-square me-1"></i>Elle okuma gir</div>
+      <div class="card-body">
+        <form method="post" action="/devices/<%= d.id %>/reading" class="row g-2">
+          <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+          <div class="col-12"><select name="metric" class="form-select form-select-sm">
+            <% for (const m of manualMetrics) { %><option value="<%= m.code %>"><%= m.name %><%= m.unit ? ' (' + m.unit + ')' : '' %></option><% } %>
+          </select></div>
+          <div class="col-6"><input name="value" class="form-control form-control-sm mono" inputmode="decimal" placeholder="değer" required></div>
+          <div class="col-6"><input name="ts" type="datetime-local" class="form-control form-control-sm" value="<%= nowLocal %>"></div>
+          <div class="col-12"><button class="btn btn-sm btn-outline-primary w-100">Kaydet</button></div>
+        </form>
+        <div class="form-text">Okuma veri hattından geçer: son değer, tüketim ve alarmlar güncellenir.</div>
+      </div>
+    </div>
+    <% } %>
+  </div>
+
+  <!-- Sağ: grafik, sinyal, alarm, geçmiş, ham mesaj -->
+  <div class="col-xl-8">
+    <div class="card mb-3">
+      <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+        <span><i class="bi bi-graph-up me-1"></i>Grafik</span>
+        <div class="d-flex gap-2 flex-wrap">
+          <select id="chartMetric" class="form-select form-select-sm" style="width: auto">
+            <% for (const m of chartMetrics) { %><option value="<%= m.code %>"><%= m.name %><%= m.unit ? ' (' + m.unit + ')' : '' %></option><% } %>
+          </select>
+          <div class="btn-group btn-group-sm" id="chartRange">
+            <button class="btn btn-outline-primary" data-range="24h">24 saat</button>
+            <button class="btn btn-outline-primary active" data-range="7d">7 gün</button>
+            <button class="btn btn-outline-primary" data-range="30d">30 gün</button>
+            <button class="btn btn-outline-primary" data-range="1y">1 yıl</button>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <% if (chartMetrics.length) { %>
+          <div class="chart-box"><canvas id="seriesChart"></canvas></div>
+          <div class="small text-body-secondary mt-1" id="chartInfo"></div>
+        <% } else { %><div class="empty-state"><i class="bi bi-graph-up"></i>Bu cihaz tipinde grafik çizilecek ölçüm yok.</div><% } %>
+      </div>
+    </div>
+
+    <% if (hasCounter) { %>
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-bar-chart me-1"></i>Günlük tüketim</span>
+        <select id="dailyDays" class="form-select form-select-sm" style="width: auto"><option value="30">30 gün</option><option value="90">90 gün</option><option value="365">1 yıl</option></select></div>
+      <div class="card-body"><div class="chart-box" style="height: 220px"><canvas id="dailyChart"></canvas></div>
+        <div class="small text-body-secondary mt-1" id="dailyInfo"></div></div>
+    </div>
+    <% } %>
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-reception-4 me-1"></i>Sinyal kalitesi <span class="small text-body-secondary fw-normal">(son paketi duyan gateway'ler)</span></div>
+      <% if (links.length) { %>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Gateway</th><th>RSSI</th><th>SNR</th><th>SF</th><th>Zaman</th></tr></thead>
+          <tbody>
+            <% for (const g of links) { %>
+              <tr>
+                <td><% if (g.gateway_id) { %><span class="fw-semibold" style="color: var(--sdrs-gateway)"><i class="bi bi-router me-1"></i><%= g.gateway_name || 'Gateway' %></span><br><% } %>
+                  <code class="small"><%= g.gateway_ref.toUpperCase() %></code><% if (!g.gateway_id) { %> <span class="small text-body-secondary">kayıtlı değil</span><% } %></td>
+                <td><span class="badge text-bg-<%= rssiClass(g.rssi) === 'orange' ? 'warning' : rssiClass(g.rssi) %>"><%= rssiLabel(g.rssi) %></span> <strong><%= g.rssi ?? '—' %></strong> dBm</td>
+                <td><%= g.snr ?? '—' %> dB</td>
+                <td><%= g.spreading_factor ?? '—' %></td>
+                <td class="small" title="<%= h.fmtDate(g.ts) %>"><%= h.ago(g.ts) %></td>
+              </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+      <% } else { %><div class="card-body text-body-secondary small">Sinyal bilgisi yok. <%= canLive ? '"Canlı sorgula" ile alınabilir; arka planda da düzenli toplanır.' : '' %></div><% } %>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-bell me-1"></i>Alarmlar</div>
+      <ul class="list-group list-group-flush">
+        <% for (const a of alarms) { %>
+          <li class="list-group-item d-flex gap-2 align-items-start small <%= a.status === 'closed' ? 'text-body-secondary' : '' %>">
+            <span class="badge text-bg-<%= a.status === 'closed' ? 'secondary' : h.SEVERITY_COLORS[a.severity] %> mt-1"><%= a.status === 'closed' ? 'Kapandı' : h.SEVERITY_LABELS[a.severity] %></span>
+            <div class="flex-grow-1"><div><%= a.message %></div>
+              <div class="text-body-secondary"><%= h.fmtDate(a.opened_at) %><%= a.occurrences > 1 ? ' · ' + a.occurrences + ' kez' : '' %><%= a.closed_at ? ' · kapanış ' + h.fmtDate(a.closed_at) : '' %></div></div>
+          </li>
+        <% } %>
+        <% if (!alarms.length) { %><li class="list-group-item text-body-secondary small">Alarm yok.</li><% } %>
+      </ul>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-clock-history me-1"></i>Geçmiş</div>
+      <div class="table-responsive" style="max-height: 340px; overflow: auto">
+        <table class="table table-sm mb-0">
+          <tbody>
+          <% for (const e of events) { %>
+            <tr>
+              <td class="small text-body-secondary ps-3"><%= h.fmtDate(e.created_at) %></td>
+              <td class="small fw-semibold"><%= EVENT_LABELS[e.event] || e.event %></td>
+              <td class="small"><%= e.full_name || e.username || 'sistem' %></td>
+              <td class="small td-wrap text-body-secondary">
+                <%= e.location_name || '' %>
+                <% const det = e.details || {}; %>
+                <%= det.reason ? '· ' + det.reason : '' %><%= det.from !== undefined && det.to !== undefined ? '· ' + det.from + ' → ' + det.to : '' %>
+                <%= det.metric ? '· ' + det.metric + ' = ' + det.value : '' %><%= det.flag ? '· ' + det.flag + (det.value ? ' açık' : ' kapalı') : '' %>
+                <%= det.notes ? '· ' + det.notes : '' %>
+              </td>
+            </tr>
+          <% } %>
+          <% if (!events.length) { %><tr><td class="text-body-secondary small ps-3">Kayıt yok.</td></tr><% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-file-earmark-code me-1"></i>Son ham mesajlar</div>
+      <ul class="list-group list-group-flush">
+        <% for (const r of raws) { %>
+          <li class="list-group-item small">
+            <details>
+              <summary><span class="text-body-secondary"><%= h.fmtDate(r.received_at) %></span>
+                <span class="badge text-bg-<%= r.status === 'processed' ? 'success' : r.status === 'error' ? 'danger' : 'secondary' %> ms-1"><%= r.status %></span>
+                <%= r.error ? ' · ' + r.error : '' %></summary>
+              <pre class="code mt-2 mb-0"><%= JSON.stringify(r.payload, null, 2) %></pre>
+            </details>
+          </li>
+        <% } %>
+        <% if (!raws.length) { %><li class="list-group-item text-body-secondary small">Ham mesaj yok (toplu durum sorgularında yalnızca hatalılar saklanır).</li><% } %>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<% if (isOp) { %>
+<div class="modal fade" id="editDeviceModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form method="post" action="/devices/<%= d.id %>" class="modal-content">
+      <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-pencil me-2"></i>Cihazı düzenle</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-sm-6"><label class="form-label">Ad</label><input name="name" class="form-control" value="<%= d.name || '' %>"></div>
+          <div class="col-sm-6"><label class="form-label">Seri no (görünen)</label><input name="serial_no" class="form-control mono" value="<%= d.serial_no || '' %>"></div>
+          <div class="col-12"><label class="form-label">Tip</label>
+            <select name="device_type_id" class="form-select"><% for (const t of types) { %><option value="<%= t.id %>" <%= t.id === d.device_type_id ? 'selected' : '' %>><%= h.CATEGORY_LABELS[t.category] %> — <%= t.name %></option><% } %></select></div>
+          <div class="col-sm-6"><label class="form-label">Durum</label>
+            <select name="status" class="form-select"><% for (const s of statuses) { %><option value="<%= s %>" <%= s === d.status ? 'selected' : '' %>><%= h.DEVICE_STATUS_LABELS[s] %></option><% } %></select></div>
+          <div class="col-sm-6"><label class="form-label">Veri kaynağı</label>
+            <select name="connector_id" class="form-select"><option value="">— Yok —</option><% for (const c of connectors) { %><option value="<%= c.id %>" <%= c.id === d.connector_id ? 'selected' : '' %>><%= c.name %></option><% } %></select></div>
+          <div class="col-12"><label class="form-label">Konum no <span class="small text-body-secondary">(taşımak için; /locations/<b>ID</b>)</span></label>
+            <input name="location_id" type="number" class="form-control" value="<%= d.location_id ?? '' %>"></div>
+          <div class="col-12"><label class="form-label">Not</label><textarea name="notes" class="form-control" rows="2"><%= d.notes || '' %></textarea></div>
+        </div>
+        <div class="small text-body-secondary mt-2">Sayaç no düzeltmek için bina sayfasındaki daire kartını kullanın (ölçüm geçmişi sıfırlanır).</div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <button type="submit" form="deleteDeviceForm" class="btn btn-outline-danger btn-sm">Kalıcı sil</button>
+        <div><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Vazgeç</button> <button class="btn btn-primary">Kaydet</button></div>
+      </div>
+    </form>
+    <form id="deleteDeviceForm" method="post" action="/devices/<%= d.id %>/delete" data-confirm="Cihaz ve TÜM ölçüm geçmişi kalıcı olarak silinecek. Yalnızca yanlış kayıtlar için kullanın. Emin misiniz?">
+      <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+    </form>
+  </div>
+</div>
+<% } %>
+
+<script>window.DEVICE = <%- safeJson({ id: d.id, chart: chartMetrics.length > 0, hasCounter }) %>;</script>
+<%- include('../partials/foot') %>

@@ -1,0 +1,91 @@
+<%- include('../partials/head') %>
+<% const e = edit || {}; const scope = e.device_id ? 'device' : e.device_type_id ? 'type' : 'all'; %>
+<div class="page-head">
+  <h1><i class="bi bi-sliders me-2"></i>Alarm kuralları</h1>
+  <a href="/alarms" class="btn btn-outline-secondary"><i class="bi bi-bell me-1"></i>Alarmlar</a>
+</div>
+<p class="small text-body-secondary">Cihazların kendi alarm bitleri (kaçak, ters akış, müdahale, pil, patlak) kural gerekmeden otomatik alarm üretir. Buradaki kurallar eşik, "veri gelmiyor" ve gece tüketimi gibi ek kontrollerdir.
+  Eşik kuralları veri geldiği anda, "veri gelmiyor" ve "gece tüketimi" saatte bir değerlendirilir.</p>
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+          <thead><tr><th>Kural</th><th>Koşul</th><th>Kapsam</th><th>Önem</th><th class="text-end">Açık alarm</th><th></th></tr></thead>
+          <tbody>
+          <% for (const r of rules) { const c = CONDITIONS[r.condition] || {}; %>
+            <tr class="<%= r.enabled ? '' : 'opacity-50' %>">
+              <td class="fw-semibold"><%= r.name %> <% if (!r.enabled) { %><span class="badge text-bg-secondary">kapalı</span><% } %></td>
+              <td class="small"><%= c.label || r.condition %><%= r.metric_code ? ' · ' + r.metric_code : '' %>
+                <%= r.threshold !== null ? ' · ' + h.num(r.threshold, r.threshold % 1 ? 2 : 0) + (c.unit && c.unit !== 'ölçümün birimi' && c.unit !== '—' ? ' ' + c.unit : '') : '' %></td>
+              <td class="small"><%= r.device_id ? 'Cihaz: ' + (r.serial_no || r.device_name || '#' + r.device_id) : r.type_name ? 'Tip: ' + r.type_name : 'Tüm kurum' %></td>
+              <td><span class="badge text-bg-<%= h.SEVERITY_COLORS[r.severity] %>"><%= h.SEVERITY_LABELS[r.severity] %></span></td>
+              <td class="text-end"><%= h.num(r.open_alarms) %></td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-outline-secondary" href="/alarms/rules?edit=<%= r.id %>"><i class="bi bi-pencil"></i></a>
+                <form method="post" action="/alarms/rules/<%= r.id %>/toggle" class="d-inline"><input type="hidden" name="_csrf" value="<%= req.csrf %>">
+                  <button class="btn btn-sm btn-outline-<%= r.enabled ? 'warning' : 'success' %>" title="<%= r.enabled ? 'Kapat' : 'Aç' %>"><i class="bi bi-<%= r.enabled ? 'pause' : 'play' %>"></i></button></form>
+                <form method="post" action="/alarms/rules/<%= r.id %>/delete" class="d-inline" data-confirm="Kural silinsin mi? Açık alarmları kapatılır.">
+                  <input type="hidden" name="_csrf" value="<%= req.csrf %>"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+              </td>
+            </tr>
+          <% } %>
+          <% if (!rules.length) { %><tr><td colspan="6" class="text-center text-body-secondary py-4">Kural yok.</td></tr><% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-header"><%= edit ? 'Kuralı düzenle' : 'Yeni kural' %></div>
+      <div class="card-body">
+        <form method="post" action="/alarms/rules">
+          <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+          <input type="hidden" name="id" value="<%= e.id || '' %>">
+          <div class="mb-2"><label class="form-label small fw-semibold">Ad *</label><input name="name" class="form-control" required value="<%= e.name || '' %>" placeholder="ör. Depo seviyesi düşük"></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Koşul *</label>
+            <select name="condition" id="cond" class="form-select">
+              <% for (const [k, c] of Object.entries(CONDITIONS)) { %><option value="<%= k %>" data-help="<%= c.help %>" data-unit="<%= c.unit %>" <%= e.condition === k ? 'selected' : '' %>><%= c.label %></option><% } %>
+            </select>
+            <div class="form-text" id="condHelp"></div></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Ölçüm</label>
+            <select name="metric_code" class="form-select">
+              <option value="">—</option>
+              <% for (const m of metrics) { %><option value="<%= m.code %>" <%= e.metric_code === m.code ? 'selected' : '' %>><%= m.name %><%= m.unit ? ' (' + m.unit + ')' : '' %></option><% } %>
+            </select></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Eşik <span class="text-body-secondary fw-normal" id="unitHint"></span></label>
+            <input name="threshold" class="form-control" inputmode="decimal" value="<%= e.threshold ?? '' %>"></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Kapsam</label>
+            <select name="scope" id="scope" class="form-select">
+              <option value="all" <%= scope === 'all' ? 'selected' : '' %>>Tüm kurum</option>
+              <option value="type" <%= scope === 'type' ? 'selected' : '' %>>Bir cihaz tipi</option>
+              <option value="device" <%= scope === 'device' ? 'selected' : '' %>>Tek cihaz</option>
+            </select></div>
+          <div class="mb-2 scope-type"><select name="device_type_id" class="form-select">
+            <% for (const t of types) { %><option value="<%= t.id %>" <%= e.device_type_id === t.id ? 'selected' : '' %>><%= t.name %></option><% } %></select></div>
+          <div class="mb-2 scope-device"><input name="device_ref" class="form-control" placeholder="Cihaz no, seri no ya da kimlik" value="<%= e.device_id ? (e.serial_no || e.device_id) : '' %>"></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Önem</label>
+            <select name="severity" class="form-select"><% for (const s of SEVERITIES) { %><option value="<%= s %>" <%= (e.severity || 'warning') === s ? 'selected' : '' %>><%= h.SEVERITY_LABELS[s] %></option><% } %></select></div>
+          <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" name="enabled" id="en" <%= !edit || e.enabled ? 'checked' : '' %>><label class="form-check-label" for="en">Etkin</label></div>
+          <button class="btn btn-primary w-100">Kaydet</button>
+          <% if (edit) { %><a href="/alarms/rules" class="btn btn-link w-100">Vazgeç</a><% } %>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var cond = document.getElementById('cond'), scope = document.getElementById('scope');
+  function upd() {
+    var o = cond.options[cond.selectedIndex];
+    document.getElementById('condHelp').textContent = o.dataset.help;
+    var u = o.dataset.unit; document.getElementById('unitHint').textContent = u && u !== '—' ? '(' + u + ')' : '';
+    document.querySelectorAll('.scope-type').forEach(function (e) { e.style.display = scope.value === 'type' ? '' : 'none'; });
+    document.querySelectorAll('.scope-device').forEach(function (e) { e.style.display = scope.value === 'device' ? '' : 'none'; });
+  }
+  cond.addEventListener('change', upd); scope.addEventListener('change', upd); upd();
+})();
+</script>
+<%- include('../partials/foot') %>

@@ -1,0 +1,81 @@
+<%- include('../partials/head') %>
+<%- include('../partials/admin-tabs') %>
+<% const e = edit || {}; const eMetrics = new Set(e.metrics || []); %>
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card">
+      <div class="card-header">Cihaz tipleri <span class="small text-body-secondary fw-normal">— "Global" olanlar tüm kurumlarda hazır gelir ve değiştirilemez</span></div>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+          <thead><tr><th>Ad</th><th>Kategori</th><th>Protokol / çözücü</th><th>Ölçümler</th><th class="text-end">Gecikme eşiği</th><th class="text-end">Kullanım</th><th></th></tr></thead>
+          <tbody>
+          <% for (const t of types) { %>
+            <tr>
+              <td><div class="fw-semibold"><%= t.name %></div>
+                <div class="small text-body-secondary mono"><%= t.code %> <% if (!t.org_id) { %><span class="badge text-bg-light border">global</span><% } %></div></td>
+              <td class="small"><i class="bi <%= h.CATEGORY_ICONS[t.category] %> me-1"></i><%= CATEGORY_LABELS[t.category] %></td>
+              <td class="small"><%= t.protocol %><br><span class="text-body-secondary"><%= t.decoder %></span></td>
+              <td class="td-wrap small" style="max-width: 260px"><%= (t.metrics || []).join(', ') || '—' %></td>
+              <td class="text-end small"><%= (t.settings && t.settings.stale_hours) || 48 %> sa</td>
+              <td class="text-end"><%= h.num(t.used) %></td>
+              <td class="text-end text-nowrap">
+                <% if (t.org_id) { %>
+                  <a class="btn btn-sm btn-outline-secondary" href="/admin/device-types?edit=<%= t.id %>"><i class="bi bi-pencil"></i></a>
+                  <% if (!t.used) { %>
+                  <form method="post" action="/admin/device-types/<%= t.id %>/delete" class="d-inline" data-confirm="Cihaz tipi silinsin mi?">
+                    <input type="hidden" name="_csrf" value="<%= req.csrf %>"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+                  <% } %>
+                <% } %>
+              </td>
+            </tr>
+          <% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card">
+      <div class="card-header"><%= edit ? 'Tipi düzenle' : 'Kuruma özel yeni tip' %></div>
+      <div class="card-body">
+        <form method="post" action="/admin/device-types">
+          <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+          <input type="hidden" name="id" value="<%= e.id || '' %>">
+          <div class="row g-2 mb-2">
+            <div class="col-5"><label class="form-label small fw-semibold">Kod *</label><input name="code" class="form-control font-monospace" required pattern="[a-z0-9_-]{2,60}" value="<%= e.code || '' %>" placeholder="baylan-nbiot"></div>
+            <div class="col-7"><label class="form-label small fw-semibold">Ad *</label><input name="name" class="form-control" required value="<%= e.name || '' %>"></div>
+          </div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Kategori *</label>
+            <select name="category" class="form-select" required>
+              <% for (const [k, l] of Object.entries(CATEGORY_LABELS)) { %><option value="<%= k %>" <%= e.category === k ? 'selected' : '' %>><%= l %></option><% } %>
+            </select></div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small fw-semibold">Üretici</label><input name="manufacturer" class="form-control" value="<%= e.manufacturer || '' %>"></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Model</label><input name="model" class="form-control" value="<%= e.model || '' %>"></div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small fw-semibold">Protokol</label>
+              <select name="protocol" class="form-select"><% for (const p of PROTOCOLS) { %><option <%= e.protocol === p ? 'selected' : '' %>><%= p %></option><% } %></select></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Çözücü</label>
+              <select name="decoder" class="form-select"><% for (const d of DECODERS) { %><option <%= e.decoder === d ? 'selected' : '' %>><%= d %></option><% } %></select></div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small fw-semibold">Ortam</label><input name="medium" class="form-control" value="<%= e.medium || '' %>" placeholder="cold_water"></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Gecikme eşiği (saat)</label><input name="stale_hours" type="number" min="1" class="form-control" value="<%= (e.settings && e.settings.stale_hours) || 48 %>"></div>
+          </div>
+          <div class="form-text mb-2">Gecikme eşiği: bu süre içinde veri gelmezse cihaz "gecikmiş" sayılır.</div>
+          <div class="mb-3"><label class="form-label small fw-semibold">Ürettiği ölçümler</label>
+            <div class="border rounded p-2" style="max-height: 220px; overflow: auto">
+              <% for (const m of metrics) { %>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="metrics" value="<%= m.code %>" id="m_<%= m.code %>" <%= eMetrics.has(m.code) ? 'checked' : '' %>>
+                  <label class="form-check-label small" for="m_<%= m.code %>"><%= m.name %> <span class="text-body-secondary mono">(<%= m.code %><%= m.unit ? ', ' + m.unit : '' %>)</span></label></div>
+              <% } %>
+            </div></div>
+          <button class="btn btn-primary w-100">Kaydet</button>
+          <% if (edit) { %><a href="/admin/device-types" class="btn btn-link w-100">Vazgeç</a><% } %>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

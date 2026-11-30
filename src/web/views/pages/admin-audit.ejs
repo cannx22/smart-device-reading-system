@@ -1,0 +1,29 @@
+<%- include('../partials/head') %>
+<%- include('../partials/admin-tabs') %>
+<form class="d-flex flex-wrap gap-2 mb-3" method="get">
+  <input name="action" class="form-control form-control-sm" style="max-width: 220px" placeholder="İşlem (ör. device, connector)" value="<%= action %>">
+  <input name="user" class="form-control form-control-sm" style="max-width: 200px" placeholder="Kullanıcı adı" value="<%= user %>">
+  <button class="btn btn-sm btn-primary">Filtrele</button>
+  <% if (action || user) { %><a class="btn btn-sm btn-outline-secondary" href="/admin/audit">Temizle</a><% } %>
+</form>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Zaman</th><th>Kullanıcı</th><th>İşlem</th><th>Kayıt</th><th>Ayrıntı</th></tr></thead>
+      <tbody>
+      <% for (const r of rows) { %>
+        <tr>
+          <td class="small"><%= h.fmtDate(r.created_at) %></td>
+          <td class="small"><%= r.username || 'sistem' %></td>
+          <td class="small mono"><%= r.action %></td>
+          <td class="small"><%= r.entity ? r.entity + (r.entity_id ? ' #' + r.entity_id : '') : '' %></td>
+          <td class="td-wrap small text-body-secondary mono" style="max-width: 420px"><%= Object.keys(r.details || {}).length ? JSON.stringify(r.details) : '' %></td>
+        </tr>
+      <% } %>
+      <% if (!rows.length) { %><tr><td colspan="5" class="text-center text-body-secondary py-4">Kayıt yok.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="small text-body-secondary mt-2">Son 200 kayıt gösterilir.</div>
+<%- include('../partials/foot') %>

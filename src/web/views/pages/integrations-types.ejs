@@ -1,0 +1,28 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1><i class="bi bi-plus-circle me-2"></i>Yeni entegrasyon</h1>
+  <a href="/integrations" class="btn btn-outline-secondary">Geri</a>
+</div>
+<p class="text-body-secondary">Veri kaynağının türünü seçin.</p>
+<% const icons = { 'http-push': 'bi-broadcast', chirpstack: 'bi-wifi', 'mbus-http': 'bi-diagram-2', mqtt: 'bi-hdd-network', udp: 'bi-reception-3',
+                   'bvt-polymeter': 'bi-cloud-download', 'modbus-tcp': 'bi-cpu', 'http-pull': 'bi-arrow-down-circle' }; %>
+<% for (const kind of ['push', 'stream', 'pull']) { const list = Object.values(TYPES).filter((t) => t.kind === kind); if (!list.length) continue; %>
+  <h2 class="h6 text-uppercase text-body-secondary mt-4 mb-2"><%= KIND_LABELS[kind] %></h2>
+  <div class="row g-3">
+    <% for (const t of list) { %>
+      <div class="col-md-6 col-xl-4">
+        <a href="/integrations/new?type=<%= t.type %>" class="card h-100 text-reset text-decoration-none type-card">
+          <div class="card-body">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <i class="bi <%= icons[t.type] || 'bi-plug' %> fs-4 text-primary"></i>
+              <span class="fw-semibold"><%= t.label %></span>
+            </div>
+            <div class="small text-body-secondary"><%= t.description %></div>
+          </div>
+        </a>
+      </div>
+    <% } %>
+  </div>
+<% } %>
+<style>.type-card:hover { border-color: var(--sdrs-accent); box-shadow: 0 2px 10px rgba(0,0,0,.06); }</style>
+<%- include('../partials/foot') %>

@@ -2,12 +2,14 @@
 import { decodeGenericBody } from './generic-json.js';
 import { decodeChirpstackUplink } from './chirpstack.js';
 import { decodeMbusFrame, decodeWmbusFrame, mbusToMessage } from './mbus.js';
+import { decodeDelimitedBody } from './delimited.js';
 
 export const FORMATS = {
     'generic-json': 'Genel JSON (NB-IoT, data logger, dış sistemler)',
     'chirpstack': 'ChirpStack HTTP/MQTT "up" olayı (LoRaWAN)',
     'mbus-hex': 'M-Bus uzun çerçeve (HEX)',
     'wmbus-hex': 'Şifresiz wM-Bus çerçevesi (HEX)',
+    'delimited': 'Ayraçlı metin (ör. IMEI|tür|sayaç no|endeks)',
 };
 
 /**
@@ -38,6 +40,8 @@ export function decodeBody(format, body, opts = {}) {
                 }
             });
         }
+        case 'delimited':
+            return decodeDelimitedBody(body, opts);
         default:
             throw new Error(`Bilinmeyen biçim: ${format}`);
     }

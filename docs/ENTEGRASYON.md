@@ -158,6 +158,24 @@ Mesaj gövdesi genel JSON (cihaz kimliği konudan geldiği için `device` alanı
 Dış broker (ör. ChirpStack'in MQTT'si, operatör platformu) için bağlayıcıda broker adresi
 (`mqtts://...`), kullanıcı/şifre ve uygun biçim (`chirpstack`, `mbus-hex`) seçilir.
 
+### Ayraçlı metin yollayan cihazlar (ör. NB-IoT M-Bus okuyucu)
+
+Bazı cihazlar JSON yerine alanları `|` ile ayrılmış düz metin yollar:
+
+```
+866207050760812|07|70030910|00007764|00000000|00|0|0|0|0|0
+IMEI            tür sayaç no endeks
+```
+
+MQTT bağlayıcısında **biçim: delimited**, **sütunlar:** `imei|medium|meter_number|volume`,
+**yalnız bu sayaç türleri:** `07` (su). Kalorimetre (04) vb. paketler yok sayılır. Cihaz sayaç numarasıyla
+eşleşir (bir modem birden çok sayaç okuyabildiği için IMEI eşleştirmede kullanılmaz, arşivde saklanır).
+"Bilinmeyen cihazı otomatik kaydet" açıksa yeni sayaçlar ilk paketle kendiliğinden eklenir.
+Endeks birimi farklıysa (ör. litre) **Çarpanlar**: `{"volume": 0.001}`.
+
+Sahadaki cihazların ayarını değiştirmeden geçiş için cihazların mevcut MQTT kullanıcı adı/şifresi
+Coolify'da `MQTT_EXTRA_USERS=kullanici:sifre` olarak verilir; cihazlarda yalnızca sunucu adresi değişir.
+
 ## 6. Modbus TCP — sistemin kendisinin okuduğu cihazlar
 
 Pompa istasyonu PLC'leri, elektromanyetik debimetreler, seviye/klor/enerji analizörleri (ya da RS485 → TCP

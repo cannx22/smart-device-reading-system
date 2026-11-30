@@ -85,6 +85,8 @@ services:
     environment:
       - MQTT_USERNAME=${SERVICE_USER_MQTT}
       - MQTT_PASSWORD=${SERVICE_PASSWORD_MQTT}
+      # Sahadaki cihazların mevcut kullanıcı:şifre bilgileri (virgülle çoklu): ör. cihazkullanici:sifre
+      - MQTT_EXTRA_USERS=${MQTT_EXTRA_USERS:-}
     ports:
       # Sahadaki gateway / cihazların MQTT ile bağlanması için. Gerekmiyorsa bu satırları silin.
       - "${MQTT_PORT:-1883}:1883"

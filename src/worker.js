@@ -105,10 +105,16 @@ function startMqtt(c, signature) {
             let body;
             if (format === 'mbus-hex' || format === 'wmbus-hex') {
                 body = text.trim().startsWith('{') ? JSON.parse(text) : text;
+            } else if (format === 'delimited') {
+                body = text;
             } else {
                 body = JSON.parse(text);
             }
-            const messages = decodeBody(format, body, { aliases: parseJson(cfg.aliases), scale: parseJson(cfg.scale), known: new Set(catalog.byCode.keys()) });
+            const messages = decodeBody(format, body, {
+                aliases: parseJson(cfg.aliases), scale: parseJson(cfg.scale), known: new Set(catalog.byCode.keys()),
+                columns: cfg.columns, delimiter: cfg.delimiter, mediumFilter: cfg.medium_filter,
+            });
+            if (!messages.length) return; // filtreye takılan paket (ör. su dışı sayaç türü)
             // Cihaz kimliği konudan alınacaksa (ör. sdrs/malatya/imei:8612.../up)
             const lvl = Number(cfg.device_from_topic);
             if (lvl > 0) {

@@ -199,3 +199,30 @@ test('Kimlik normalizasyonu', () => {
     assert.equal(polymeterDevEui('40002381'), '000019c640002381');
     assert.equal(meterNumberFromDevEui('000019C640002381'), '40002381');
 });
+
+// ── Ayraçlı metin (NB-IoT M-Bus okuyucu) ─────────────────────────────
+import { decodeDelimitedLine, decodeDelimitedBody } from '../src/decoders/delimited.js';
+
+test('Ayraçlı metin: su sayacı paketi (eski sistemdeki data → okuveri mantığı)', () => {
+    const m = decodeDelimitedLine('866207050760812|07|70030910|00007764|00000000|00|0|0|0|0|0', { mediumFilter: '07' });
+    assert.deepEqual(m.refs, [{ kind: 'meter_number', value: '70030910' }]);   // IMEI eşleştirmede kullanılmaz
+    assert.equal(m.values.volume, 7764);
+    assert.equal(m.raw.imei, '866207050760812');
+    assert.equal(m.raw.medium, '07');
+});
+
+test('Ayraçlı metin: kalorimetre (04) paketi filtreyle yok sayılır, çarpan uygulanır, hatalı satır hata döner', () => {
+    assert.equal(decodeDelimitedLine('863663062508495|04|20015040|60010000|01000000|00|26010000|00000000|1226|7325|0', { mediumFilter: '07' }), null);
+    const scaled = decodeDelimitedLine('866207050760812|07|70030910|00007764', { scale: { volume: 0.01 } });
+    assert.equal(scaled.values.volume, 77.64);
+    const msgs = decodeDelimitedBody('866207050760812|07|70030910|00000057\n863663062508495|04|20015040|1\nbozuk\n', { mediumFilter: '07' });
+    assert.equal(msgs.length, 2);
+    assert.equal(msgs[0].values.volume, 57);
+    assert.ok(msgs[1].error);
+});
+
+test('Ayraçlı metin: özel sütun düzeni ve ayraç', () => {
+    const m = decodeDelimitedLine('SN-9;3,25;88', { delimiter: ';', columns: 'serial;pressure;battery_pct' });
+    assert.deepEqual(m.refs, [{ kind: 'serial', value: 'SN-9' }]);
+    assert.deepEqual(m.values, { pressure: 3.25, battery_pct: 88 });
+});

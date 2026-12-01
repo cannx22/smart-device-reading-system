@@ -1,11 +1,13 @@
 // SDRS — ortak istemci betikleri
 (function () {
   // Tema değiştirici
-  var btn = document.getElementById('themeToggle');
-  if (btn) btn.addEventListener('click', function () {
-    var cur = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-bs-theme', cur);
-    try { localStorage.setItem('sdrs-theme', cur); } catch (e) {}
+  document.querySelectorAll('[data-theme-toggle], #themeToggle').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var cur = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-bs-theme', cur);
+      try { localStorage.setItem('sdrs-theme', cur); } catch (e) {}
+      window.dispatchEvent(new Event('sdrs:theme'));
+    });
   });
 
   // data-confirm="Emin misiniz?" olan form/butonlar için onay

@@ -47,6 +47,8 @@ export async function buildApp({ logger = true } = {}) {
     await vendor('bootstrap-icons/font', '/vendor/bootstrap-icons/');
     await vendor('leaflet/dist', '/vendor/leaflet/');
     await vendor('chart.js/dist', '/vendor/chartjs/');
+    await vendor('@fontsource-variable/geist', '/vendor/geist/');
+    await vendor('@fontsource-variable/geist-mono', '/vendor/geist-mono/');
 
     await app.register(fastifyView, {
         engine: { ejs },

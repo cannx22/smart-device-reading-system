@@ -9,6 +9,7 @@
 <script>window.SDRS = { csrf: <%- JSON.stringify(req.csrf || '') %> };</script>
 <script src="/public/app.js"></script>
 <% if (typeof scripts !== 'undefined') { for (const s of scripts) { %><script src="<%= s %>"></script>
-<% } } %>
+<% if (s.includes('chart.umd')) { %><script src="/public/chart-theme.js"></script>
+<% } } } %>
 </body>
 </html>

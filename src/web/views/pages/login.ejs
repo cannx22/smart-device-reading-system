@@ -1,24 +1,54 @@
 <%- include('../partials/head') %>
-<div class="card shadow-sm border-0" style="width: 100%; max-width: 380px;">
-  <div class="card-body p-4">
-    <div class="text-center mb-4">
-      <i class="bi bi-droplet-half" style="font-size: 2.6rem; color: var(--sdrs-accent)"></i>
-      <h1 class="h4 fw-bold mt-2 mb-0">SDRS</h1>
-      <div class="text-body-secondary small">Akıllı Cihaz Okuma Sistemi</div>
+<section class="auth-pane">
+  <div class="auth-top">
+    <div class="brand-mark"><i class="bi bi-droplet-half"></i></div>
+    <div>
+      <div class="brand-name">SDRS</div>
+      <div class="brand-sub">Akıllı Cihaz Okuma Sistemi</div>
     </div>
-    <% if (error) { %><div class="alert alert-danger py-2"><%= error %></div><% } %>
-    <form method="post" action="/login" autocomplete="on">
-      <input type="hidden" name="next" value="<%= next %>">
-      <div class="mb-3">
-        <label class="form-label" for="u">Kullanıcı adı</label>
-        <input class="form-control form-control-lg" id="u" name="username" required autofocus autocomplete="username">
-      </div>
-      <div class="mb-4">
-        <label class="form-label" for="p">Şifre</label>
-        <input class="form-control form-control-lg" id="p" name="password" type="password" required autocomplete="current-password">
-      </div>
-      <button class="btn btn-primary btn-lg w-100">Giriş yap</button>
-    </form>
   </div>
-</div>
+
+  <div class="auth-form-wrap">
+    <div class="auth-form">
+      <div class="mb-4">
+        <h1>Hesabınıza giriş yapın</h1>
+        <p class="text-body-secondary mb-0">Kullanıcı adınızı ve şifrenizi girin.</p>
+      </div>
+      <% if (error) { %>
+        <div class="alert alert-danger d-flex align-items-start gap-2 py-2"><i class="bi bi-exclamation-circle mt-1"></i><div><%= error %></div></div>
+      <% } %>
+      <form method="post" action="/login" autocomplete="on">
+        <input type="hidden" name="next" value="<%= next %>">
+        <div class="mb-3">
+          <label class="form-label" for="u">Kullanıcı adı</label>
+          <input class="form-control" id="u" name="username" required autofocus autocomplete="username" placeholder="ör. admin">
+        </div>
+        <div class="mb-4">
+          <label class="form-label" for="p">Şifre</label>
+          <input class="form-control" id="p" name="password" type="password" required autocomplete="current-password" placeholder="••••••••">
+        </div>
+        <button class="btn btn-primary w-100">Giriş yap <i class="bi bi-arrow-right"></i></button>
+      </form>
+    </div>
+  </div>
+
+  <div class="auth-foot">Su idareleri için çok kurumlu cihaz, okuma ve analiz platformu</div>
+</section>
+
+<section class="auth-visual" aria-hidden="true">
+  <svg class="waves" viewBox="0 0 1200 400" preserveAspectRatio="none">
+    <path d="M0 220 C 200 160 400 280 600 220 S 1000 160 1200 220 V400 H0Z" fill="rgb(56 189 248 / .18)"/>
+    <path d="M0 270 C 250 210 450 330 700 270 S 1050 220 1200 260 V400 H0Z" fill="rgb(37 99 235 / .25)"/>
+    <path d="M0 320 C 300 280 500 370 800 320 S 1100 290 1200 310 V400 H0Z" fill="rgb(15 23 42 / .55)"/>
+  </svg>
+  <div class="auth-chips">
+    <span>LoRaWAN</span><span>NB-IoT</span><span>M-Bus</span><span>Modbus</span><span>MQTT</span>
+  </div>
+  <blockquote>Abone sayaçlarından pompa istasyonlarına kadar tüm şebeke cihazlarınız tek ekranda: okuma, kayıp-kaçak ve alarm analizi.</blockquote>
+  <div class="auth-stats">
+    <div><strong>7/24</strong>canlı veri akışı</div>
+    <div><strong>DMA</strong>bölge su dengesi</div>
+    <div><strong>Çok kurumlu</strong>belediye ve idareler</div>
+  </div>
+</section>
 <%- include('../partials/foot') %>

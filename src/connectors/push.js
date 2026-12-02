@@ -20,6 +20,28 @@ export const httpPush = {
     secretFields: [],
 };
 
+export const httpFlex = {
+    type: 'http-raw',
+    kind: 'push',
+    format: 'flex',
+    label: 'HTTP GET / POST (esnek — her biçim)',
+    description: 'Cihaz HTTP GET (adres parametreleriyle: ?imei=...&volume=...) ya da POST (JSON, form, düz metin) ile yollar. '
+        + 'Alan adları serbesttir: imei / id / meter_number kimliktir, diğerleri ölçüm olarak eşlenir. '
+        + 'Çözülemeyen paketler de ham haliyle saklanır ve Canlı veri sayfasında görünür — formatı bilinmeyen cihazlar için idealdir.',
+    configFields: [
+        { key: 'text_format', label: 'Düz metin biçimi', type: 'select', options: ['auto', 'delimited'], default: 'auto',
+          help: 'auto = JSON ya da anahtar=değer (imei=...&volume=...) · delimited = ayraçlı satır (ör. IMEI|07|sayaç no|endeks)' },
+        { key: 'columns', label: 'Sütunlar (yalnız "delimited")', type: 'text', default: 'imei|medium|meter_number|volume',
+          help: 'Her sıradaki alanın anlamı. Kimlik: imei, meter_number, serial; ölçüm: volume, battery_pct...; medium = sayaç türü; - = kullanılmaz' },
+        { key: 'delimiter', label: 'Ayraç (yalnız "delimited")', type: 'text', default: '|' },
+        { key: 'medium_filter', label: 'Yalnız bu sayaç türleri (yalnız "delimited")', type: 'text', default: '', help: '07 = su. Boş = hepsi.' },
+        { key: 'reply', label: 'Cihaza dönülecek cevap', type: 'select', options: ['json', 'text'], default: 'json',
+          help: 'json = {"ok":true,...} · text = yalnızca "OK" ya da "ERR <neden>" (kısa cevap bekleyen cihazlar için)' },
+        ...common,
+    ],
+    secretFields: [],
+};
+
 export const chirpstackPush = {
     type: 'chirpstack',
     kind: 'push',

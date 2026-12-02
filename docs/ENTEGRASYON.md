@@ -110,6 +110,18 @@ NB-IoT cihazların çoğu üç yoldan biriyle veri yollar:
 
    Açıkken porta paket atan herkesin paketi kaydedilir; yalnızca bir UDP entegrasyonunda açın.
 
+## HTTP GET / POST (esnek)
+
+Biçimi sabit olmayan ya da GET ile yollayan cihazlar için *Entegrasyonlar → Yeni → "HTTP GET / POST (esnek — her biçim)"*.
+Cihaza girilecek adres: `http(s)://ALAN_ADI/ingest/TOKEN` (token adreste olamıyorsa `/ingest?key=TOKEN`).
+
+- **GET:** `/ingest/TOKEN?imei=861234567890123&volume=123.456&bat=87`
+- **POST:** düz JSON (`{"imei":"...","volume":1.2}`), genel JSON biçimi, form (`imei=...&volume=...`),
+  düz metin (anahtar=değer ya da *Düz metin biçimi* = delimited ise `IMEI|07|no|endeks`). İçerik türü ne olursa olsun kabul edilir.
+- `imei` / `id` / `meter_number` / `serial` cihazı bulur; diğer alanlar ölçüm olarak eşlenir (farklı adlar için *Alan eşleme*).
+- Çözülemeyen paketler (ikili veri dahil, HEX olarak) "Hata" durumuyla saklanır ve *Canlı veri* sayfasında görünür.
+- *Cihaza dönülecek cevap* = text seçilirse cihaz yalnızca `OK` / `ERR <neden>` alır.
+
 ## Canlı veri izleme
 
 *Sistem → Canlı veri* (`/live`, operatör ve üstü): sisteme gelen her paket geldiği anda listelenir.

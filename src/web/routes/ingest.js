@@ -60,17 +60,38 @@ function chirpstackNonUp(event, body) {
     return null;
 }
 
-async function handle(req, reply, token) {
+/** Gelen gövdenin arşive yazılacak hali (metin / HEX / nesne). */
+function archivable(body) {
+    if (Buffer.isBuffer(body)) return { hex: body.toString('hex').slice(0, 16000) };
+    if (typeof body === 'string') return { text: body.slice(0, 8000) };
+    return body ?? {};
+}
+
+/** Adres parametrelerinden token dışındakiler (GET ile veri yollayan cihazlar için). */
+function queryData(q) {
+    const out = {};
+    for (const [k, v] of Object.entries(q || {})) if (!['key', 'token', 'event'].includes(k)) out[k] = v;
+    return out;
+}
+
+async function handle(req, reply, token, { body = req.body } = {}) {
     const c = await findConnector(token);
     if (!c) return reply.code(401).send({ error: 'Geçersiz veya kapalı veri gönderme anahtarı' });
-    if (!allow(c.id)) return reply.code(429).send({ error: `Hız sınırı: dakikada en fazla ${RATE_LIMIT} istek` });
+    const textReply = c.config?.reply === 'text';
+    // Kısa cevap isteyen cihazlar: "OK" / "ERR <neden>"
+    const send = (code, obj) => (textReply
+        ? reply.code(code).type('text/plain; charset=utf-8').send(obj.error ? `ERR ${obj.error}` : 'OK')
+        : reply.code(code).send(obj));
+    if (!allow(c.id)) return send(429, { error: `Hız sınırı: dakikada en fazla ${RATE_LIMIT} istek` });
 
-    const body = req.body;
-    if (body === undefined || body === null || body === '') return reply.code(400).send({ error: 'Gövde boş' });
+    if (body === undefined || body === null || body === '' || (Buffer.isBuffer(body) && !body.length)) {
+        return send(400, { error: 'Gövde boş' });
+    }
 
     const format = formatFor(c);
     const source = {
-        transport: 'http', ip: req.ip, content_type: String(req.headers['content-type'] || '').slice(0, 80) || null,
+        transport: 'http', method: req.method, ip: req.ip,
+        content_type: String(req.headers['content-type'] || '').slice(0, 80) || null,
         bytes: Number(req.headers['content-length']) || null,
     };
     let messages;
@@ -79,7 +100,7 @@ async function handle(req, reply, token) {
             const event = String(req.query.event ?? 'up').toLowerCase();
             if (event !== 'up') {
                 messages = chirpstackNonUp(event, body);
-                if (!messages) return reply.send({ ok: true, ignored: true, event });
+                if (!messages) return send(200, { ok: true, ignored: true, event });
             }
         }
         if (!messages) {
@@ -87,22 +108,42 @@ async function handle(req, reply, token) {
             const cfg = c.config || {};
             messages = decodeBody(format, body, {
                 aliases: parseJson(cfg.aliases), scale: parseJson(cfg.scale), known: new Set(catalog.byCode.keys()),
+                textFormat: cfg.text_format, columns: cfg.columns, delimiter: cfg.delimiter, mediumFilter: cfg.medium_filter,
             });
         }
-        if (!messages.length) throw new Error('Gövdede mesaj bulunamadı');
+        if (!messages.length) {
+            if (format === 'flex' && c.config?.medium_filter) return send(200, { ok: true, ignored: true });
+            throw new Error('Gövdede mesaj bulunamadı');
+        }
     } catch (e) {
-        await storeRawError({
-            orgId: c.org_id, connectorId: c.id, error: e.message, source,
-            payload: typeof body === 'string' ? { text: body.slice(0, 8000) } : body,
-        });
-        return reply.code(400).send({ error: `Veri çözülemedi: ${e.message}` });
+        await storeRawError({ orgId: c.org_id, connectorId: c.id, error: e.message, source, payload: archivable(body) });
+        return send(400, { error: `Veri çözülemedi: ${e.message}` });
     }
 
     const s = await ingest({ orgId: c.org_id, connector: c, messages, source });
-    return reply.send({
+    if (textReply && !s.matched && !s.registered) return send(200, { error: s.errors ? 'mesajda geçerli cihaz kimliği yok' : 'cihaz bulunamadı' });
+    return send(200, {
         ok: true, received: s.received, matched: s.matched, unmatched: s.unmatched,
         registered: s.registered, measurements: s.measurements, errors: s.errors,
     });
+}
+
+/** Token: adres (/ingest/TOKEN), ?key= / ?token=, Authorization: Bearer ya da X-Ingest-Token başlığı */
+function tokenFrom(req) {
+    const auth = String(req.headers.authorization || '');
+    if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+    return String(req.headers['x-ingest-token'] || req.query?.key || req.query?.token || '');
+}
+
+/** İçerik ne olursa olsun kabul: JSON görünüyorsa JSON, yazdırılabilir metinse metin, değilse Buffer (HEX arşivlenir). */
+function anyBodyParser(req, buf, done) {
+    const s = buf.toString('utf8');
+    if (/[\u0000-\u0008\u000e-\u001f�]/.test(s)) return done(null, buf);
+    const t = s.trim();
+    if (t.startsWith('{') || t.startsWith('[')) {
+        try { return done(null, JSON.parse(t)); } catch { /* bozuk JSON: metin olarak geçer, çözücü hata verir */ }
+    }
+    done(null, s);
 }
 
 export default async function ingestRoutes(app) {
@@ -116,27 +157,28 @@ export default async function ingestRoutes(app) {
         return reply.code(code).send({ error: msg });
     });
 
-    // ChirpStack ve bazı gateway'ler application/octet-stream ya da başka tür yollayabilir
-    app.addContentTypeParser('application/octet-stream', { parseAs: 'string' }, (req, body, done) => {
-            const t = body.trim();
-            if (t.startsWith('{') || t.startsWith('[')) {
-                try { return done(null, JSON.parse(t)); } catch (e) { e.statusCode = 400; return done(e); }
-            }
-            done(null, body);
-        });
+    // ChirpStack, gateway'ler ve basit cihazlar application/octet-stream ya da başka/boş tür yollayabilir
+    app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, anyBodyParser);
+    app.addContentTypeParser('*', { parseAs: 'buffer' }, anyBodyParser);
 
     app.post('/ingest/:token', async (req, reply) => handle(req, reply, req.params.token));
+    app.post('/ingest', async (req, reply) => handle(req, reply, tokenFrom(req)));
 
-    app.post('/ingest', async (req, reply) => {
-        const auth = String(req.headers.authorization || '');
-        const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : String(req.headers['x-ingest-token'] || '');
-        return handle(req, reply, token);
-    });
-
-    // Bağlantı testi için (tarayıcıdan açınca bilgi verir)
-    app.get('/ingest/:token', async (req, reply) => {
-        const c = await findConnector(req.params.token);
+    // GET: "HTTP GET / POST" entegrasyonunda veri adres parametreleriyle gelir (?imei=...&volume=...).
+    // Parametre yoksa (ya da başka tür entegrasyonsa) tarayıcıdan bağlantı testi bilgisi döner.
+    async function handleGet(req, reply, token) {
+        const c = await findConnector(token);
         if (!c) return reply.code(401).send({ error: 'Geçersiz veya kapalı veri gönderme anahtarı' });
-        return { ok: true, connector: c.name, format: formatFor(c), method: 'POST', hint: 'Veriyi bu adrese POST ile gönderin.' };
-    });
+        const data = queryData(req.query);
+        if (c.type === 'http-raw' && Object.keys(data).length) return handle(req, reply, token, { body: data });
+        return {
+            ok: true, connector: c.name, format: formatFor(c),
+            method: c.type === 'http-raw' ? 'GET ya da POST' : 'POST',
+            hint: c.type === 'http-raw'
+                ? 'GET ile: bu adrese ?imei=...&volume=... ekleyin. POST ile: JSON, form ya da düz metin gönderin.'
+                : 'Veriyi bu adrese POST ile gönderin.',
+        };
+    }
+    app.get('/ingest/:token', async (req, reply) => handleGet(req, reply, req.params.token));
+    app.get('/ingest', async (req, reply) => handleGet(req, reply, tokenFrom(req)));
 }

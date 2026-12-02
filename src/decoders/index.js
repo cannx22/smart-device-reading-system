@@ -3,6 +3,7 @@ import { decodeGenericBody } from './generic-json.js';
 import { decodeChirpstackUplink } from './chirpstack.js';
 import { decodeMbusFrame, decodeWmbusFrame, mbusToMessage } from './mbus.js';
 import { decodeDelimitedBody } from './delimited.js';
+import { decodeFlexBody } from './flex.js';
 
 export const FORMATS = {
     'generic-json': 'Genel JSON (NB-IoT, data logger, dış sistemler)',
@@ -10,6 +11,7 @@ export const FORMATS = {
     'mbus-hex': 'M-Bus uzun çerçeve (HEX)',
     'wmbus-hex': 'Şifresiz wM-Bus çerçevesi (HEX)',
     'delimited': 'Ayraçlı metin (ör. IMEI|tür|sayaç no|endeks)',
+    'flex': 'Esnek HTTP (GET parametreleri, düz/genel JSON, form, anahtar=değer, ayraçlı metin)',
 };
 
 /**
@@ -42,6 +44,8 @@ export function decodeBody(format, body, opts = {}) {
         }
         case 'delimited':
             return decodeDelimitedBody(body, opts);
+        case 'flex':
+            return decodeFlexBody(body, opts);
         default:
             throw new Error(`Bilinmeyen biçim: ${format}`);
     }

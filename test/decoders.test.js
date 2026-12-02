@@ -226,3 +226,25 @@ test('Ayraçlı metin: özel sütun düzeni ve ayraç', () => {
     assert.deepEqual(m.refs, [{ kind: 'serial', value: 'SN-9' }]);
     assert.deepEqual(m.values, { pressure: 3.25, battery_pct: 88 });
 });
+
+// ── Esnek HTTP (GET / POST) ─────────────────────────────────────────
+test('flex: GET parametreleri / düz JSON → kimlik + ölçüm', () => {
+    const known = new Set(['volume', 'battery_pct', 'rssi']);
+    const [m] = decodeBody('flex', { imei: '861234567890123', volume: '123,456', bat: '87', foo: 'x', ts: '2026-12-02T10:00:00+03:00' }, { known });
+    assert.deepEqual(m.refs, [{ kind: 'imei', value: '861234567890123' }]);
+    assert.deepEqual(m.values, { volume: 123.456, battery_pct: 87 });
+    assert.equal(m.ts, '2026-12-02T10:00:00+03:00');
+});
+
+test('flex: metin gövde (anahtar=değer, JSON, ayraçlı) ve hatalar', () => {
+    const known = new Set(['volume']);
+    const [a] = decodeBody('flex', 'id=S-1&volume=5', { known });
+    assert.deepEqual(a.refs, [{ kind: 'external', value: 'S-1' }]);
+    assert.equal(a.values.volume, 5);
+    const [b] = decodeBody('flex', '{"device":{"imei":"1"},"values":{"volume":2}}', { known });
+    assert.equal(b.values.volume, 2);
+    const [c] = decodeBody('flex', '861234567890123|07|111|9.5', { known, textFormat: 'delimited', columns: 'imei|medium|-|volume' });
+    assert.equal(c.values.volume, 9.5);
+    assert.throws(() => decodeBody('flex', 'rastgele metin', { known }), /Metin çözülemedi/);
+    assert.throws(() => decodeBody('flex', Buffer.from([0x68, 0x00, 0xff]), { known }), /İkili/);
+});

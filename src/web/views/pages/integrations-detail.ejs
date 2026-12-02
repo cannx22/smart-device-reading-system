@@ -57,7 +57,20 @@
         <% if (!token) { %><span class="text-body-secondary">— tam token yalnızca oluşturulduğunda gösterilir; örneklerde <code>&lt;TOKEN&gt;</code> yerine kendi tokenınızı yazın.</span><% } %></p>
     <% } %>
 
-    <% if (c.type === 'http-push') { %>
+    <% if (c.type === 'http-raw') { %>
+      <p class="small mb-1"><strong>Cihaza girilecek adres:</strong> <code><%= url %></code></p>
+      <p class="small mb-1">GET ya da POST kabul edilir. Alan adları serbesttir: <code>imei</code> / <code>id</code> / <code>meter_number</code> cihazı bulur, diğer alanlar ölçüm olarak eşlenir (<code>volume</code>, <code>index</code>, <code>bat</code>, <code>rssi</code>…; farklı adlar için “Alan eşleme”).
+        Çözülemeyen paketler de saklanır — <a href="/live?connector=<%= c.id %>">Canlı veri</a> sayfasından ne geldiğini görün.
+        Token adreste olamıyorsa: <code><%= baseUrl %>/ingest?key=&lt;TOKEN&gt;</code>.</p>
+<pre class="code"># GET (adres parametreleriyle)
+curl '<%= url %>?imei=861234567890123&volume=123.456&bat=87'
+
+# POST — düz JSON
+curl -X POST '<%= url %>' -H 'Content-Type: application/json' -d '{"imei":"861234567890123","volume":123.456,"bat":87}'
+
+# POST — form / düz metin
+curl -X POST '<%= url %>' -d 'imei=861234567890123&volume=123.456'</pre>
+    <% } else if (c.type === 'http-push') { %>
       <p class="small mb-1"><strong>Adres:</strong> <code>POST <%= url %></code> (ya da <code>POST <%= baseUrl %>/ingest</code> + <code>Authorization: Bearer &lt;TOKEN&gt;</code>)</p>
 <pre class="code">curl -X POST '<%= url %>' \
   -H 'Content-Type: application/json' \

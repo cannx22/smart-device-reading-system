@@ -35,13 +35,14 @@ const CHUNK = 500;
  * @param {object} [opts.connector]   connectors satırı (id, auto_register, default_device_type_id)
  * @param {Array}  opts.messages      ortak mesaj listesi
  * @param {'all'|'errors'|'none'} [opts.storeRaw='all']  ham arşiv politikası
+ * @param {object} [opts.source]      verinin geliş bilgisi (canlı izleme): { transport, ip, port, topic, bytes }
  * @returns {Promise<{received:number, matched:number, unmatched:number, registered:number, measurements:number, errors:number}>}
  */
-export async function ingest({ orgId, connector = null, messages, storeRaw = 'all', sql = defaultSql }) {
+export async function ingest({ orgId, connector = null, messages, storeRaw = 'all', source = null, sql = defaultSql }) {
     const stats = { received: 0, matched: 0, unmatched: 0, registered: 0, measurements: 0, errors: 0 };
     const catalog = await metricsCatalog();
     for (let i = 0; i < messages.length; i += CHUNK) {
-        await processChunk(sql, orgId, connector, messages.slice(i, i + CHUNK), storeRaw, catalog, stats);
+        await processChunk(sql, orgId, connector, messages.slice(i, i + CHUNK), storeRaw, catalog, stats, source);
     }
     if (connector?.id && stats.matched > 0) {
         await sql`UPDATE connectors SET last_data_at = now() WHERE id = ${connector.id}`;
@@ -55,7 +56,18 @@ function toDate(v, fallback = new Date()) {
     return Number.isNaN(d.getTime()) ? fallback : d;
 }
 
-async function processChunk(sql, orgId, connector, chunk, storeRaw, catalog, stats) {
+/**
+ * Çözülemeyen / reddedilen bir paketi ham arşive "error" olarak yazar
+ * (canlı izleme sayfasında hata sebebiyle görünür).
+ */
+export async function storeRawError({ orgId, connectorId = null, payload, error, source = null, sql = defaultSql }) {
+    await sql`
+        INSERT INTO raw_messages (org_id, connector_id, payload, status, error, source)
+        VALUES (${orgId}, ${connectorId}, ${sql.json(payload ?? {})}, 'error', ${String(error ?? '').slice(0, 500)},
+                ${source ? sql.json(source) : null})`;
+}
+
+async function processChunk(sql, orgId, connector, chunk, storeRaw, catalog, stats, source = null) {
     stats.received += chunk.length;
     const now = new Date();
 
@@ -110,10 +122,11 @@ async function processChunk(sql, orgId, connector, chunk, storeRaw, catalog, sta
             payload: it.msg.raw ?? { values: it.msg.values ?? null, ts: it.msg.ts ?? null, comm: it.msg.comm ?? null },
             status,
             error: it.error,
+            source,
         });
     }
     if (rawRows.length) {
-        await sql`INSERT INTO raw_messages ${sql(rawRows, 'org_id', 'connector_id', 'device_id', 'device_ref', 'payload', 'status', 'error')}`;
+        await sql`INSERT INTO raw_messages ${sql(rawRows, 'org_id', 'connector_id', 'device_id', 'device_ref', 'payload', 'status', 'error', 'source')}`;
     }
 
     // ── 3. Ölçümler ────────────────────────────────────────────────

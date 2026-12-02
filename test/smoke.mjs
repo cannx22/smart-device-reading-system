@@ -24,7 +24,7 @@ if (login.status !== 302 || !cookie) { console.error('Giriş başarısız', logi
 
 const seen = new Set();
 const queue = ['/', '/map', '/map/data.json', '/map/signal.json', '/locations', '/devices', '/devices/export.csv', '/alarms', '/alarms/rules',
-               '/zones', '/reports', '/gateways', '/integrations', '/admin', '/docs', '/api/v1/devices?limit=5', '/api/v1/openapi.json',
+               '/zones', '/reports', '/gateways', '/integrations', '/live', '/live/feed.json?counts=1', '/live/feed.json?source=udp', '/admin', '/docs', '/api/v1/devices?limit=5', '/api/v1/openapi.json',
                '/api/v1/metrics', '/api/v1/locations?limit=5', '/api/v1/alarms'];
 const results = [];
 // Sınırsız sayfalama / filtre kombinasyonlarına dalmamak için aynı yol için en fazla 3 farklı sorgu

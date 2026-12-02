@@ -125,7 +125,8 @@ POST <%= baseUrl %>/ingest      (başlık: Authorization: Bearer &lt;TOKEN&gt;)<
       <p class="small">Konudaki kimliği kullanmak için ayarda "Cihaz kimliği konudan alınsın" = 3 verin. Mesaj biçimi genel JSON, ChirpStack, M-Bus HEX ya da wM-Bus HEX olabilir.</p>
 
       <h3 id="udp">UDP (NB-IoT, düşük güç)</h3>
-      <p class="small">Pil ömrü kritik NB-IoT cihazlar tek bir UDP paketi yollar. Paket JSON'dur ve <code>key</code> alanı entegrasyonun tokenıdır. Sunucu <code>OK</code> ya da <code>ERR &lt;neden&gt;</code> ile cevap verir. Port Coolify'da yayınlanan UDP portudur (varsayılan 5683).</p>
+      <p class="small">Pil ömrü kritik NB-IoT cihazlar tek bir UDP paketi yollar. Paket JSON'dur ve <code>key</code> alanı entegrasyonun tokenıdır. Sunucu <code>OK</code> ya da <code>ERR &lt;neden&gt;</code> ile cevap verir. Port Coolify'da yayınlanan UDP portudur (varsayılan 5683); UDP'de adres yolu (<code>/...</code>) yoktur, cihaza yalnızca IP + port girilir.</p>
+      <p class="small">Cihaz <code>key</code> ekleyemiyorsa ya da JSON yollamıyorsa entegrasyonda <strong>Anahtarsız paketleri kabul et</strong>'i açın: paketler (metin ya da HEX) ham haliyle kaydedilir ve <a href="/live?source=udp">Canlı veri</a> sayfasında görünür. Ayraçlı metin (ör. <code>IMEI|07|sayaç no|endeks</code>) için paket biçimini <code>delimited</code> yapıp sütunları tanımlayın.</p>
 <pre class="code">{"key":"&lt;TOKEN&gt;","device":{"imei":"861234567890123"},"values":{"volume":12.345,"battery_pct":80}}</pre>
 
       <h3 id="modbus">Modbus TCP (sistemin kendisinin okuduğu cihazlar)</h3>

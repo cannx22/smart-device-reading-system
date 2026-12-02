@@ -15,9 +15,10 @@ import { migrate } from './migrate.js';
 import { SYSTEM_JOBS, runSystemJob } from './core/jobs.js';
 import { CONNECTOR_TYPES, runConnector } from './connectors/index.js';
 import { decodeBody } from './decoders/index.js';
-import { ingest } from './core/pipeline.js';
+import { ingest, storeRawError } from './core/pipeline.js';
 import { metricsCatalog } from './core/catalog.js';
-import { decryptJson, sha256 } from './lib/crypto.js';
+import { decryptJson } from './lib/crypto.js';
+import { handleUdpPacket } from './connectors/udp-listener.js';
 
 const log = (...a) => console.log(new Date().toISOString(), '[worker]', ...a);
 
@@ -39,7 +40,7 @@ const connectorCrons = new Map();   // id → { cron, signature }
 const mqttClients = new Map();      // id → { client, signature }
 
 async function reloadConnectors() {
-    const rows = await sql`SELECT * FROM connectors WHERE enabled`;
+    const rows = await sql`SELECT c.*, o.slug AS org_slug FROM connectors c JOIN organizations o ON o.id = c.org_id WHERE c.enabled`;
     const seen = new Set();
     for (const c of rows) {
         const def = CONNECTOR_TYPES[c.type];
@@ -91,13 +92,15 @@ function startMqtt(c, signature) {
         clientId: `sdrs-worker-${c.id}-${Math.random().toString(16).slice(2, 8)}`,
         reconnectPeriod: 5000,
     });
-    const topic = cfg.topic || '#';
+    // "{org}" yer tutucusu kurumun kısa adıyla değişir (ör. sdrs/{org}/+/up → sdrs/malatya/+/up)
+    const topic = String(cfg.topic || '#').replaceAll('{org}', c.org_slug || '');
     client.on('connect', () => {
         client.subscribe(topic, { qos: 1 });
         log(`#${c.id} MQTT bağlandı → ${topic}`);
     });
     client.on('error', (e) => log(`#${c.id} MQTT hata: ${e.message}`));
     client.on('message', async (t, payload) => {
+        const source = { transport: 'mqtt', topic: t, bytes: payload.length };
         try {
             const catalog = await metricsCatalog();
             const text = payload.toString('utf8');
@@ -121,10 +124,11 @@ function startMqtt(c, signature) {
                 const part = t.split('/')[lvl - 1];
                 if (part) for (const m of messages) m.refs = [...(m.refs || []), part.includes(':') ? part : { kind: 'external', value: part }];
             }
-            await ingest({ orgId: c.org_id, connector: c, messages });
+            await ingest({ orgId: c.org_id, connector: c, messages, source });
         } catch (e) {
-            await sql`INSERT INTO raw_messages (org_id, connector_id, payload, status, error)
-                      VALUES (${c.org_id}, ${c.id}, ${sql.json({ topic: t, text: payload.toString('utf8').slice(0, 4000) })}, 'error', ${e.message})`;
+            await storeRawError({ orgId: c.org_id, connectorId: c.id, error: e.message, source,
+                                  payload: { topic: t, text: payload.toString('utf8').slice(0, 4000) } })
+                .catch((e2) => log(`#${c.id} MQTT arşiv hatası: ${e2.message}`));
         }
     });
     mqttClients.set(c.id, { client, signature });
@@ -134,24 +138,16 @@ const parseJson = (v) => (typeof v === 'string' ? (v.trim() ? JSON.parse(v) : {}
 
 // ── UDP dinleyicisi (NB-IoT) ─────────────────────────────────────
 // Paket: JSON (genel biçim) + "key": bağlayıcı tokenı. Cevap: "OK" / "ERR <neden>"
+// Ayrıntılar: connectors/udp-listener.js (anahtarsız paket, ham/HEX arşiv, ayraçlı biçim)
 let udp = null;
 if (config.udpPort > 0) {
     udp = dgram.createSocket('udp4');
     udp.on('message', async (buf, rinfo) => {
-        let reply = 'OK';
+        let reply;
         try {
-            const body = JSON.parse(buf.toString('utf8'));
-            const key = body.key || body.token;
-            if (!key) throw new Error('key yok');
-            const [c] = await sql`SELECT * FROM connectors WHERE ingest_token_hash = ${sha256(key)} AND enabled AND type = 'udp'`;
-            if (!c) throw new Error('geçersiz key');
-            delete body.key; delete body.token;
-            const catalog = await metricsCatalog();
-            const cfg = c.config || {};
-            const messages = decodeBody('generic-json', body, { aliases: parseJson(cfg.aliases), scale: parseJson(cfg.scale), known: new Set(catalog.byCode.keys()) });
-            const s = await ingest({ orgId: c.org_id, connector: c, messages });
-            if (!s.matched) reply = 'ERR cihaz bulunamadı';
+            reply = await handleUdpPacket(buf, rinfo, { log });
         } catch (e) {
+            log(`UDP hata ${rinfo.address}:${rinfo.port}: ${e.message}`);
             reply = `ERR ${e.message}`;
         }
         udp.send(reply, rinfo.port, rinfo.address);

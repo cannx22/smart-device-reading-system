@@ -247,3 +247,18 @@ pre.code { background: var(--muted); border: 1px solid var(--border); border-rad
 .page-head h1 small, .page-head h1 .small, .page-head h1 .badge { margin-left: 0.625rem; font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--muted-foreground); }
 .page-head h1 .badge { font-weight: 500; font-size: 0.75rem; }
 .page-head h1 > span { margin-left: 0.5rem; font-size: 0.875rem !important; letter-spacing: 0; }
+
+/* ── Canlı veri (/live) ─────────────────────────────────────────── */
+.live-indicator { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; color: var(--muted-foreground); padding: .25rem .6rem; border: 1px solid var(--border); border-radius: 999px; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 60%, transparent); animation: live-pulse 1.6s infinite; }
+.live-indicator.is-paused .live-dot { background: var(--warning); animation: none; }
+.live-indicator.is-error .live-dot { background: var(--danger); animation: none; }
+@keyframes live-pulse { 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+.live-tabs { flex-wrap: nowrap; overflow-x: auto; gap: .25rem; }
+.live-tabs .nav-link { white-space: nowrap; font-size: .875rem; }
+.live-table tr.live-row { cursor: pointer; }
+.live-table tr.live-new > td { background: color-mix(in srgb, var(--info) 12%, transparent); transition: background 1.2s; }
+.live-table .live-content { max-width: 480px; word-break: break-all; }
+.live-detail-cell { background: var(--muted) !important; }
+.live-pre { max-height: 320px; overflow: auto; margin: 0; background: var(--card); }

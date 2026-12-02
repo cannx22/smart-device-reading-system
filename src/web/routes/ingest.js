@@ -12,7 +12,7 @@ import { sql } from '../../db.js';
 import { sha256 } from '../../lib/crypto.js';
 import { CONNECTOR_TYPES } from '../../connectors/index.js';
 import { decodeBody } from '../../decoders/index.js';
-import { ingest } from '../../core/pipeline.js';
+import { ingest, storeRawError } from '../../core/pipeline.js';
 import { metricsCatalog } from '../../core/catalog.js';
 
 const RATE_LIMIT = 600;          // bağlayıcı başına dakikada en fazla istek
@@ -69,6 +69,10 @@ async function handle(req, reply, token) {
     if (body === undefined || body === null || body === '') return reply.code(400).send({ error: 'Gövde boş' });
 
     const format = formatFor(c);
+    const source = {
+        transport: 'http', ip: req.ip, content_type: String(req.headers['content-type'] || '').slice(0, 80) || null,
+        bytes: Number(req.headers['content-length']) || null,
+    };
     let messages;
     try {
         if (format === 'chirpstack') {
@@ -87,15 +91,14 @@ async function handle(req, reply, token) {
         }
         if (!messages.length) throw new Error('Gövdede mesaj bulunamadı');
     } catch (e) {
-        await sql`
-            INSERT INTO raw_messages (org_id, connector_id, payload, status, error)
-            VALUES (${c.org_id}, ${c.id},
-                    ${sql.json(typeof body === 'string' ? { text: body.slice(0, 8000) } : body)},
-                    'error', ${String(e.message).slice(0, 500)})`;
+        await storeRawError({
+            orgId: c.org_id, connectorId: c.id, error: e.message, source,
+            payload: typeof body === 'string' ? { text: body.slice(0, 8000) } : body,
+        });
         return reply.code(400).send({ error: `Veri çözülemedi: ${e.message}` });
     }
 
-    const s = await ingest({ orgId: c.org_id, connector: c, messages });
+    const s = await ingest({ orgId: c.org_id, connector: c, messages, source });
     return reply.send({
         ok: true, received: s.received, matched: s.matched, unmatched: s.unmatched,
         registered: s.registered, measurements: s.measurements, errors: s.errors,

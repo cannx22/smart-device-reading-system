@@ -1,0 +1,74 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1><i class="bi bi-activity me-2"></i>Canlı veri</h1>
+    <div class="small text-body-secondary">Sisteme gelen her paket, geldiği anda. Çözülemeyenler de hata sebebiyle görünür.</div>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <span class="live-indicator" id="liveState"><span class="live-dot"></span><span class="live-text">Canlı</span></span>
+    <button class="btn btn-sm btn-outline-secondary" id="btnPause" type="button"><i class="bi bi-pause-fill me-1"></i>Duraklat</button>
+    <button class="btn btn-sm btn-outline-secondary" id="btnClear" type="button" title="Ekrandaki listeyi temizle"><i class="bi bi-eraser"></i></button>
+  </div>
+</div>
+
+<ul class="nav nav-pills live-tabs mb-3" id="sourceTabs" role="tablist">
+  <li class="nav-item"><button class="nav-link <%= source === 'all' ? 'active' : '' %>" data-source="all" type="button">
+    <i class="bi bi-collection me-1"></i>Tümü <span class="badge rounded-pill text-bg-secondary ms-1" data-count="all">·</span></button></li>
+  <% for (const [k, s] of Object.entries(sources)) { %>
+  <li class="nav-item"><button class="nav-link <%= source === k ? 'active' : '' %>" data-source="<%= k %>" type="button">
+    <i class="bi <%= s.icon %> me-1"></i><%= s.label %> <span class="badge rounded-pill text-bg-secondary ms-1" data-count="<%= k %>">·</span></button></li>
+  <% } %>
+</ul>
+
+<div class="row g-2 mb-3 align-items-center">
+  <div class="col-12 col-md-4">
+    <select class="form-select form-select-sm" id="connectorSel" aria-label="Entegrasyon">
+      <option value="">Tüm entegrasyonlar</option>
+      <% for (const c of connectors) { %>
+        <option value="<%= c.id %>" data-source="<%= c.source %>" <%= connectorId === c.id ? 'selected' : '' %>><%= c.name %> (<%= c.type %>)<%= c.enabled ? '' : ' — kapalı' %></option>
+      <% } %>
+    </select>
+  </div>
+  <div class="col-6 col-md-3">
+    <select class="form-select form-select-sm" id="statusSel" aria-label="Durum">
+      <option value="">Tüm durumlar</option>
+      <option value="processed">İşlendi</option>
+      <option value="unmatched">Eşleşmedi (cihaz kayıtlı değil)</option>
+      <option value="error">Hata (çözülemedi)</option>
+    </select>
+  </div>
+  <div class="col-6 col-md-3">
+    <input class="form-control form-control-sm" id="textFilter" placeholder="Ekranda ara: IMEI, konu, değer…" aria-label="Ara">
+  </div>
+  <div class="col-12 col-md-2 small text-body-secondary text-md-end" id="liveInfo">bağlanıyor…</div>
+</div>
+
+<div class="alert alert-light border small d-none" id="sourceHint"></div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 live-table">
+      <thead><tr>
+        <th style="width: 92px">Saat</th><th style="width: 90px">Kaynak</th><th>Entegrasyon</th><th>Gönderen</th>
+        <th>Cihaz</th><th style="width: 100px">Durum</th><th>İçerik</th>
+      </tr></thead>
+      <tbody id="liveBody">
+        <tr class="live-empty"><td colspan="7"><div class="empty-state"><i class="bi bi-hourglass-split"></i>Veri bekleniyor…</div></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="small text-body-secondary mt-2">
+  Satıra tıklayınca ham içerik açılır. Ekranda en fazla son 500 paket tutulur; daha eskileri için entegrasyon sayfasındaki ham mesajlara bakın.
+  Ham mesajlar <%= retentionDays %> gün saklanır (RAW_RETENTION_DAYS).
+</div>
+
+<script>
+  window.LIVE = {
+    source: <%- JSON.stringify(source) %>,
+    connector: <%- JSON.stringify(connectorId ? String(connectorId) : '') %>,
+    sources: <%- JSON.stringify(Object.fromEntries(Object.entries(sources).map(([k, s]) => [k, s.label]))) %>,
+    host: <%- JSON.stringify(publicUrl.replace(/^https?:\/\//, '').replace(/[:/].*$/, '')) %>
+  };
+</script>
+<%- include('../partials/foot') %>

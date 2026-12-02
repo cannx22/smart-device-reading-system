@@ -72,7 +72,20 @@ export const udpStream = {
     type: 'udp',
     kind: 'stream',
     label: 'UDP (NB-IoT, düşük güç)',
-    description: 'NB-IoT cihazlar UDP ile tek paket (JSON) yollar. Paket içinde "key" alanı bu bağlayıcının tokenı olmalıdır. İşçide UDP_PORT açık olmalı.',
-    configFields: common,
+    description: 'NB-IoT cihazlar UDP ile tek paket yollar (JSON ya da ayraçlı metin). JSON pakette "key" alanı bu bağlayıcının tokenıdır; '
+        + 'cihaz key ekleyemiyorsa "anahtarsız paketleri kabul et" açılır. İşçide UDP_PORT açık olmalı (varsayılan 5683).',
+    configFields: [
+        { key: 'accept_keyless', label: 'Anahtarsız paketleri kabul et', type: 'checkbox',
+          help: 'Key içermeyen (ya da JSON olmayan, HEX/ikili) paketler bu entegrasyona alınır ve Canlı veri sayfasında görünür. '
+              + 'Yeni bir cihazın formatını görmek için idealdir. Açıkken porta paket atan herkesin paketi kaydedilir; yalnızca bir UDP entegrasyonunda açın.' },
+        { key: 'format', label: 'Paket biçimi', type: 'select', options: ['generic-json', 'delimited'], default: 'generic-json',
+          help: 'generic-json = {"device":{"imei":...},"values":{...}} · delimited = ayraçlı metin (ör. IMEI|07|sayaç no|endeks)' },
+        { key: 'columns', label: 'Sütunlar (yalnız "delimited")', type: 'text', default: 'imei|medium|meter_number|volume',
+          help: 'Her sıradaki alanın anlamı. Kimlik: imei, meter_number, serial; ölçüm: volume, battery_pct...; medium = sayaç türü; - = kullanılmaz' },
+        { key: 'delimiter', label: 'Ayraç (yalnız "delimited")', type: 'text', default: '|' },
+        { key: 'medium_filter', label: 'Yalnız bu sayaç türleri (yalnız "delimited")', type: 'text', default: '',
+          help: 'M-Bus ortam kodu: 07 = su. Boş = hepsi.' },
+        ...common,
+    ],
     secretFields: [],
 };

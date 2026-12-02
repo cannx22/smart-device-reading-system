@@ -12,8 +12,9 @@
     <h1><i class="bi bi-plug me-2"></i><%= c.name %> <% if (!c.enabled) { %><span class="badge text-bg-secondary fs-6 align-middle">kapalı</span><% } %></h1>
     <div class="small text-body-secondary"><%= def ? def.label : c.type %> · <%= def ? KIND_LABELS[def.kind] : '' %></div>
   </div>
-  <% if (isAdmin) { %>
   <div class="d-flex flex-wrap gap-2">
+    <a href="/live?connector=<%= c.id %>" class="btn btn-outline-primary"><i class="bi bi-activity me-1"></i>Canlı izle</a>
+  <% if (isAdmin) { %>
     <% if (def && def.run) { %>
       <form method="post" action="/integrations/<%= c.id %>/run"><input type="hidden" name="_csrf" value="<%= req.csrf %>">
         <button class="btn btn-primary"><i class="bi bi-play-fill me-1"></i>Şimdi çalıştır</button></form>
@@ -27,8 +28,8 @@
       <button class="btn btn-outline-<%= c.enabled ? 'warning' : 'success' %>"><%= c.enabled ? 'Kapat' : 'Aç' %></button></form>
     <form method="post" action="/integrations/<%= c.id %>/delete" data-confirm="Entegrasyon silinsin mi? Bağlı <%= device_count %> cihaz silinmez, yalnızca bu entegrasyondan ayrılır.">
       <input type="hidden" name="_csrf" value="<%= req.csrf %>"><button class="btn btn-outline-danger"><i class="bi bi-trash"></i></button></form>
-  </div>
   <% } %>
+  </div>
 </div>
 
 <div class="row g-3 mb-3">
@@ -89,7 +90,10 @@
 # ya da düz metin, satır başına bir çerçeve:
 curl -X POST '<%= url %>' -H 'Content-Type: text/plain' --data-binary @cerceveler.txt</pre>
     <% } else if (c.type === 'udp') { %>
-      <p class="small mb-1">İşçide <code>UDP_PORT</code> açık olmalı (docker-compose'da varsayılan 5683/udp). Paket tek bir JSON'dur, <code>key</code> alanı tokendır. Cevap: <code>OK</code> ya da <code>ERR &lt;neden&gt;</code>.</p>
+      <p class="small mb-1">Cihaz <code><%= host %>:5683</code> adresine <strong>UDP</strong> ile yollar (işçide <code>UDP_PORT</code>, varsayılan 5683). JSON pakette <code>key</code> alanı tokendır. Cevap: <code>OK</code> ya da <code>ERR &lt;neden&gt;</code>.</p>
+      <p class="small mb-1">Biçim: <code><%= (c.config && c.config.format) || 'generic-json' %></code> ·
+        Anahtarsız paket kabulü: <strong><%= c.config && c.config.accept_keyless ? 'AÇIK — key olmayan / JSON olmayan paketler de alınır' : 'kapalı' %></strong>.
+        Gelen paketleri <a href="/live?connector=<%= c.id %>">Canlı veri</a> sayfasından izleyin.</p>
 <pre class="code">{"key":"<%= tok %>","device":{"imei":"861234567890123"},"values":{"volume":12.345,"battery_pct":80}}
 
 # test:  echo -n '{"key":"<%= tok %>","imei":"861234567890123","values":{"volume":1.5}}' | nc -u -w1 <%= host %> 5683</pre>

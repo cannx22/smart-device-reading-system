@@ -100,6 +100,26 @@ NB-IoT cihazların çoğu üç yoldan biriyle veri yollar:
    {"key": "TOKEN", "device": {"imei": "861234567890123"}, "values": {"volume": 12.5, "battery_pct": 88}}
    ```
    Hedef: `SUNUCU_IP:5683/udp` (Coolify'da işçi servisinin UDP portu). Cevap: `OK` veya `ERR <neden>`.
+   UDP'de adres yolu (`/...`) yoktur; cihaza yalnızca IP + port girilir.
+
+   **Anahtarsız paket:** cihaz pakete `key` ekleyemiyorsa ya da JSON yollamıyorsa (ayraçlı metin, HEX/ikili),
+   UDP entegrasyonunda *Anahtarsız paketleri kabul et* açılır. Bu durumda her paket o entegrasyona alınır:
+   - *Paket biçimi* `generic-json` ise JSON paketler çözülür; JSON olmayanlar "Hata" olarak ham haliyle
+     (metin ya da HEX) saklanır — yeni bir cihazın formatını görmek için idealdir.
+   - *Paket biçimi* `delimited` ise `IMEI|07|sayaç no|endeks` gibi satırlar *Sütunlar* ayarına göre çözülür.
+
+   Açıkken porta paket atan herkesin paketi kaydedilir; yalnızca bir UDP entegrasyonunda açın.
+
+## Canlı veri izleme
+
+*Sistem → Canlı veri* (`/live`, operatör ve üstü): sisteme gelen her paket geldiği anda listelenir.
+Sekmeler: **Tümü · MQTT · UDP · HTTP · Zamanlanmış okuma**; ayrıca entegrasyon ve durum (işlendi /
+eşleşmedi / hata) filtresi, ekranda arama ve duraklatma vardır. Satıra tıklayınca ham içerik ve geliş
+bilgisi (UDP/HTTP: gönderen IP:port, MQTT: konu, bayt) açılır. Her entegrasyon sayfasında *Canlı izle*
+düğmesi o entegrasyonu filtreli açar. Kaynak `raw_messages` tablosudur (`RAW_RETENTION_DAYS`, varsayılan 30 gün).
+
+Not: key'i geçersiz olan ya da hiçbir entegrasyona bağlanamayan UDP paketleri kuruma ait olmadığı için
+listede görünmez; yalnızca işçi loguna (`UDP reddedildi ...`) yazılır.
 
 Cihaz ikili (binary/hex) payload yolluyorsa iki seçenek vardır: (a) operatör platformunda/ara katmanda
 JSON'a çevirip yollamak, (b) `src/decoders/` altına o modele özel bir çözücü eklemek (bkz. MIMARI.md §6).

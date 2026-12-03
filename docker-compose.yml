@@ -28,6 +28,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    ports:
+      # Alan adı kullanamayan cihazlar için doğrudan IP:port ile HTTP (Coolify proxy'sini atlar):
+      #   http://SUNUCU_IP:8080/ingest/TOKEN
+      - "${DIRECT_HTTP_PORT:-8080}:3000"
     volumes:
       - imports:/app/imports
     healthcheck:

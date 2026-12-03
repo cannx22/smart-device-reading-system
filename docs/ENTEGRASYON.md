@@ -132,6 +132,9 @@ Cihaza girilecek adres: `http(s)://ALAN_ADI/ingest/TOKEN` (token adreste olamıy
 - `imei` / `id` / `meter_number` / `serial` cihazı bulur; diğer alanlar ölçüm olarak eşlenir (farklı adlar için *Alan eşleme*).
 - Çözülemeyen paketler (ikili veri dahil, HEX olarak) "Hata" durumuyla saklanır ve *Canlı veri* sayfasında görünür.
 - *Cihaza dönülecek cevap* = text seçilirse cihaz yalnızca `OK` / `ERR <neden>` alır.
+- **Alan adı kullanamayan modemler** (ör. Quectel `+QHTTPPOST` 711/714 URL/DNS hatası): app servisi ayrıca
+  doğrudan `http://SUNUCU_IP:8080/ingest/TOKEN` adresinden de dinler (Coolify proxy'si atlanır, `DIRECT_HTTP_PORT`).
+  Sunucuda TCP 8080 açık olmalı.
 
 ## Canlı veri izleme
 

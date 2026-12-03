@@ -4,9 +4,11 @@
 //   • pull bağlayıcılar (BVT, Modbus, HTTP çekme) — kendi cron ifadeleriyle
 //   • MQTT abonelikleri (mqtt tipi bağlayıcılar)
 //   • UDP dinleyicisi (NB-IoT) — UDP_PORT verilmişse
+//   • TCP dinleyicisi (SIM kartlı cihazlar, ham soket) — TCP_PORT verilmişse
 // Bağlayıcı ayarları değişince 60 sn içinde kendiliğinden yeniden yüklenir.
 // ═══════════════════════════════════════════════════════════════════════
 import dgram from 'node:dgram';
+import net from 'node:net';
 import mqtt from 'mqtt';
 import { Cron } from 'croner';
 import { config } from './config.js';
@@ -18,7 +20,8 @@ import { decodeBody } from './decoders/index.js';
 import { ingest, storeRawError } from './core/pipeline.js';
 import { metricsCatalog } from './core/catalog.js';
 import { decryptJson } from './lib/crypto.js';
-import { handleUdpPacket } from './connectors/udp-listener.js';
+import { handleUdpPacket, handleTcpPacket } from './connectors/udp-listener.js';
+import { createTcpFramer } from './connectors/tcp-framer.js';
 
 const log = (...a) => console.log(new Date().toISOString(), '[worker]', ...a);
 
@@ -155,6 +158,39 @@ if (config.udpPort > 0) {
     udp.bind(config.udpPort, () => log(`UDP dinleniyor :${config.udpPort}`));
 }
 
+// ── TCP dinleyicisi (SIM kartlı cihazlar) ────────────────────────
+// Cihaz TCP_PORT'a bağlanır ve veri basar. Akış paketlere bölünür (connectors/tcp-framer.js):
+// metinde her satır bir paket; satırsız metin / ikili veri kısa bir sessizlikten sonra tek paket.
+// Her paket UDP ile aynı yoldan işlenir; cevap yalnızca entegrasyonda "Cihaza cevap gönder" açıksa yazılır.
+let tcp = null;
+if (config.tcpPort > 0) {
+    tcp = net.createServer((sock) => {
+        const rinfo = { address: (sock.remoteAddress || '').replace(/^::ffff:/, ''), port: sock.remotePort };
+        log(`TCP bağlandı ${rinfo.address}:${rinfo.port}`);
+        sock.setKeepAlive(true, 60_000);
+        sock.setTimeout(30 * 60_000, () => sock.destroy());   // 30 dk sessiz bağlantı kapatılır
+        let chain = Promise.resolve();
+        const framer = createTcpFramer((buf) => {
+            chain = chain.then(async () => {
+                let res;
+                try {
+                    res = await handleTcpPacket(buf, rinfo, { log });
+                } catch (e) {
+                    log(`TCP hata ${rinfo.address}:${rinfo.port}: ${e.message}`);
+                    return;
+                }
+                if (res.connector?.config?.reply && !sock.destroyed) sock.write(`${res.reply}\r\n`);
+            });
+        });
+        sock.on('data', (d) => framer.push(d));
+        sock.on('end', () => framer.flush());
+        sock.on('close', () => { framer.flush(); log(`TCP kapandı ${rinfo.address}:${rinfo.port}`); });
+        sock.on('error', (e) => log(`TCP soket hatası ${rinfo.address}:${rinfo.port}: ${e.message}`));
+    });
+    tcp.on('error', (e) => log(`TCP sunucu hatası: ${e.message}`));
+    tcp.listen(config.tcpPort, () => log(`TCP dinleniyor :${config.tcpPort}`));
+}
+
 await reloadConnectors();
 const reloadTimer = setInterval(() => reloadConnectors().catch((e) => log('yeniden yükleme hatası', e.message)), 60_000);
 log(`işçi çalışıyor — ${systemCrons.length} sistem işi, ${connectorCrons.size} zamanlanmış bağlayıcı, ${mqttClients.size} MQTT aboneliği`);
@@ -166,6 +202,7 @@ async function shutdown() {
     for (const v of connectorCrons.values()) v.cron.stop();
     for (const v of mqttClients.values()) v.client.end(true);
     udp?.close();
+    tcp?.close();
     await closeDb();
     process.exit(0);
 }

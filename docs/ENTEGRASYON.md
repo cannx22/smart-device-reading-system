@@ -10,6 +10,7 @@ Push türlerinde (cihaz/ağ bize yollar) sistem gizli bir **token** üretir ve *
 | M-Bus konsantratörü | Kablolu M-Bus master/logger (ham HEX çerçeve) | konsantratör → bize |
 | MQTT abonesi | Yerleşik broker'a ya da dış broker'a bağlanan cihaz/gateway'ler | broker ↔ işçi |
 | UDP | Çok düşük güçlü NB-IoT cihazlar | cihaz → bize |
+| TCP | SIM kartlı (GPRS/4G/NB-IoT) cihazlar, ham soket | cihaz → bize |
 | BVT Polymeter | Malatya Polymeter LoRaWAN sayaçları | biz → BVT |
 | Modbus TCP | Pompa istasyonu PLC, debimetre, seviye/klor/enerji analizörü | biz → cihaz |
 | HTTP API'den çekme | Üretici bulutu, başka sistemler | biz → API |
@@ -110,6 +111,16 @@ NB-IoT cihazların çoğu üç yoldan biriyle veri yollar:
 
    Açıkken porta paket atan herkesin paketi kaydedilir; yalnızca bir UDP entegrasyonunda açın.
 
+4. **TCP** (SIM kartlı cihaz, ham soket): *Entegrasyonlar → Yeni → "TCP (SIM kartlı cihaz, ham soket)"*.
+   Cihaza girilecek: **sunucu** = sistemin alan adı (ör. `xxxx.SUNUCU-IP.sslip.io` ya da kendi alan adınız)
+   veya doğrudan sunucu IP'si, **port** = `5050` (işçinin `TCP_PORT`'u), protokol TCP. Adres yolu yoktur.
+   Alan adı Coolify proxy'sinden geçmez; yalnızca sunucu IP'sine çözülür, port doğrudan işçiye gider.
+   - Paketleme: metinde her satır bir paket; satır sonu olmayan metin ya da ikili veri 0,5 sn sessizlikten
+     sonra tek paket. Bağlantı açık kalabilir (30 dk sessizlikte kapatılır).
+   - Anahtarsız kabul, biçim (`generic-json` / `delimited`) ve ham/HEX arşiv UDP ile aynıdır.
+   - *Cihaza cevap gönder* açıksa her paketten sonra `OK` / `ERR <neden>` satırı yazılır (varsayılan kapalı).
+   - Test: `echo 'merhaba' | nc -q1 ALAN_ADI 5050` → *Canlı veri → TCP* sekmesinde görünür.
+
 ## HTTP GET / POST (esnek)
 
 Biçimi sabit olmayan ya da GET ile yollayan cihazlar için *Entegrasyonlar → Yeni → "HTTP GET / POST (esnek — her biçim)"*.
@@ -125,13 +136,13 @@ Cihaza girilecek adres: `http(s)://ALAN_ADI/ingest/TOKEN` (token adreste olamıy
 ## Canlı veri izleme
 
 *Sistem → Canlı veri* (`/live`, operatör ve üstü): sisteme gelen her paket geldiği anda listelenir.
-Sekmeler: **Tümü · MQTT · UDP · HTTP · Zamanlanmış okuma**; ayrıca entegrasyon ve durum (işlendi /
+Sekmeler: **Tümü · MQTT · UDP · TCP · HTTP · Zamanlanmış okuma**; ayrıca entegrasyon ve durum (işlendi /
 eşleşmedi / hata) filtresi, ekranda arama ve duraklatma vardır. Satıra tıklayınca ham içerik ve geliş
-bilgisi (UDP/HTTP: gönderen IP:port, MQTT: konu, bayt) açılır. Her entegrasyon sayfasında *Canlı izle*
+bilgisi (UDP/TCP/HTTP: gönderen IP:port, MQTT: konu, bayt) açılır. Her entegrasyon sayfasında *Canlı izle*
 düğmesi o entegrasyonu filtreli açar. Kaynak `raw_messages` tablosudur (`RAW_RETENTION_DAYS`, varsayılan 30 gün).
 
-Not: key'i geçersiz olan ya da hiçbir entegrasyona bağlanamayan UDP paketleri kuruma ait olmadığı için
-listede görünmez; yalnızca işçi loguna (`UDP reddedildi ...`) yazılır.
+Not: key'i geçersiz olan ya da hiçbir entegrasyona bağlanamayan UDP/TCP paketleri kuruma ait olmadığı için
+listede görünmez; yalnızca işçi loguna (`UDP reddedildi ...` / `TCP reddedildi ...`) yazılır.
 
 Cihaz ikili (binary/hex) payload yolluyorsa iki seçenek vardır: (a) operatör platformunda/ara katmanda
 JSON'a çevirip yollamak, (b) `src/decoders/` altına o modele özel bir çözücü eklemek (bkz. MIMARI.md §6).

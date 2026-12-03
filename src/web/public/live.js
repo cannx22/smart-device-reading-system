@@ -20,10 +20,11 @@
     error: ['danger', 'Hata'],
     ignored: ['secondary', 'Yok sayıldı']
   };
-  var SRC_COLOR = { mqtt: 'primary', udp: 'info', http: 'success', pull: 'secondary', other: 'secondary' };
+  var SRC_COLOR = { mqtt: 'primary', udp: 'info', tcp: 'warning', http: 'success', pull: 'secondary', other: 'secondary' };
 
   var HINTS = {
     udp: 'UDP: cihaz <code>' + esc(L.host) + ':5683</code> (UDP) adresine yollar. Key içermeyen ya da JSON olmayan paketlerin görünmesi için UDP entegrasyonunda <b>Anahtarsız paketleri kabul et</b> açık olmalı.',
+    tcp: 'TCP: cihaz <code>' + esc(L.host) + ':5050</code> (TCP) adresine bağlanıp veri basar. Formatı bilinmeyen cihazların paketlerinin görünmesi için TCP entegrasyonunda <b>Anahtarsız paketleri kabul et</b> açık olmalı.',
     mqtt: 'MQTT: cihaz <code>' + esc(L.host) + ':1883</code> broker\'ına yayınlar; paketler yalnızca bir <b>MQTT abonesi</b> entegrasyonunun konusuna (topic) uyuyorsa görünür.',
     http: 'HTTP: cihaz entegrasyon sayfasında verilen <code>/ingest/&lt;token&gt;</code> adresine POST eder.',
     pull: 'Zamanlanmış okuma: sistem kaynağa kendisi gider (BVT, Modbus, HTTP API). Her çalışmada gelen kayıtlar burada görünür.'

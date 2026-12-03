@@ -1,9 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════════
-// CANLI VERİ — sisteme gelen her paketi (MQTT, UDP, HTTP, zamanlanmış okuma)
+// CANLI VERİ — sisteme gelen her paketi (MQTT, UDP, TCP, HTTP, zamanlanmış okuma)
 // kaynağına göre canlı izleme sayfası.
 //
 //   GET /live             sayfa
-//   GET /live/feed.json   ?source=all|mqtt|udp|http|pull &connector= &status= &after=<son id>
+//   GET /live/feed.json   ?source=all|mqtt|udp|tcp|http|pull &connector= &status= &after=<son id>
 //
 // Kaynak: raw_messages (her paket ham haliyle burada; çözülemeyenler "error").
 // Sayfa 2 sn'de bir son görülen id'den sonrakileri ister.
@@ -17,6 +17,7 @@ import { CONNECTOR_TYPES } from '../../connectors/index.js';
 export const LIVE_SOURCES = {
     mqtt: { label: 'MQTT', icon: 'bi-hdd-network', types: ['mqtt'] },
     udp:  { label: 'UDP', icon: 'bi-reception-3', types: ['udp'] },
+    tcp:  { label: 'TCP', icon: 'bi-plug', types: ['tcp'] },
     http: { label: 'HTTP', icon: 'bi-broadcast', types: Object.values(CONNECTOR_TYPES).filter((d) => d.kind === 'push').map((d) => d.type) },
     pull: { label: 'Zamanlanmış okuma', icon: 'bi-arrow-repeat', types: Object.values(CONNECTOR_TYPES).filter((d) => d.kind === 'pull').map((d) => d.type) },
 };

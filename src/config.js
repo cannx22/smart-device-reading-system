@@ -57,6 +57,7 @@ export const config = {
     mqttUsername: env('MQTT_USERNAME', ''),
     mqttPassword: env('MQTT_PASSWORD', ''),
     udpPort: int('UDP_PORT', 0),                  // 0 = kapalı; NB-IoT UDP dinleyicisi için ör. 5683
+    tcpPort: int('TCP_PORT', 0),                  // 0 = kapalı; SIM kartlı cihazların ham TCP soketi için ör. 5050
     rawRetentionDays: int('RAW_RETENTION_DAYS', 30),
 
     // İlk açılışta yönetici yoksa bu bilgilerle oluşturulur

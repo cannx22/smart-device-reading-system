@@ -3,7 +3,7 @@
 // Her bağlayıcının kendine ait gizli bir adresi olur:
 //     POST {PUBLIC_URL}/ingest/{token}
 // (token yerine "Authorization: Bearer {token}" başlığı ile /ingest de kullanılabilir.)
-// MQTT ve UDP aynı token ile çalışır (bkz. worker).
+// MQTT, UDP ve TCP aynı token ile çalışır (bkz. worker).
 // ═══════════════════════════════════════════════════════════════════════
 const common = [
     { key: 'aliases', label: 'Alan eşleme (JSON)', type: 'json', help: 'Cihazın alan adlarını ölçüm kodlarına eşler: {"sayac_endeks": "volume"}' },
@@ -100,6 +100,31 @@ export const udpStream = {
         { key: 'accept_keyless', label: 'Anahtarsız paketleri kabul et', type: 'checkbox',
           help: 'Key içermeyen (ya da JSON olmayan, HEX/ikili) paketler bu entegrasyona alınır ve Canlı veri sayfasında görünür. '
               + 'Yeni bir cihazın formatını görmek için idealdir. Açıkken porta paket atan herkesin paketi kaydedilir; yalnızca bir UDP entegrasyonunda açın.' },
+        { key: 'format', label: 'Paket biçimi', type: 'select', options: ['generic-json', 'delimited'], default: 'generic-json',
+          help: 'generic-json = {"device":{"imei":...},"values":{...}} · delimited = ayraçlı metin (ör. IMEI|07|sayaç no|endeks)' },
+        { key: 'columns', label: 'Sütunlar (yalnız "delimited")', type: 'text', default: 'imei|medium|meter_number|volume',
+          help: 'Her sıradaki alanın anlamı. Kimlik: imei, meter_number, serial; ölçüm: volume, battery_pct...; medium = sayaç türü; - = kullanılmaz' },
+        { key: 'delimiter', label: 'Ayraç (yalnız "delimited")', type: 'text', default: '|' },
+        { key: 'medium_filter', label: 'Yalnız bu sayaç türleri (yalnız "delimited")', type: 'text', default: '',
+          help: 'M-Bus ortam kodu: 07 = su. Boş = hepsi.' },
+        ...common,
+    ],
+    secretFields: [],
+};
+
+export const tcpStream = {
+    type: 'tcp',
+    kind: 'stream',
+    label: 'TCP (SIM kartlı cihaz, ham soket)',
+    description: 'GPRS / 4G / NB-IoT modemli cihazlar sunucunun TCP portuna bağlanıp veri basar (JSON, ayraçlı metin ya da ikili/HEX). '
+        + 'Format henüz bilinmiyorsa "anahtarsız paketleri kabul et" açılır; gelen her paket Canlı veri sayfasında ham haliyle görünür. '
+        + 'İşçide TCP_PORT açık olmalı (varsayılan 5050).',
+    configFields: [
+        { key: 'accept_keyless', label: 'Anahtarsız paketleri kabul et', type: 'checkbox',
+          help: 'Key içermeyen (ya da JSON olmayan, HEX/ikili) paketler bu entegrasyona alınır ve Canlı veri sayfasında görünür. '
+              + 'Yeni bir cihazın formatını görmek için idealdir. Açıkken porta veri basan herkesin paketi kaydedilir; yalnızca bir TCP entegrasyonunda açın.' },
+        { key: 'reply', label: 'Cihaza cevap gönder (OK / ERR)', type: 'checkbox',
+          help: 'Her paketten sonra cihaza "OK" ya da "ERR <neden>" satırı yazılır. Cihaz cevap beklemiyorsa (ya da cevabı komut sanabilirse) kapalı bırakın.' },
         { key: 'format', label: 'Paket biçimi', type: 'select', options: ['generic-json', 'delimited'], default: 'generic-json',
           help: 'generic-json = {"device":{"imei":...},"values":{...}} · delimited = ayraçlı metin (ör. IMEI|07|sayaç no|endeks)' },
         { key: 'columns', label: 'Sütunlar (yalnız "delimited")', type: 'text', default: 'imei|medium|meter_number|volume',

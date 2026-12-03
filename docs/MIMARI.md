@@ -70,6 +70,7 @@ ezmez, gelecekten gelen veriyi yok sayar.
 | Pull bağlayıcılar | kendi cron'u | BVT, Modbus TCP, HTTP çekme |
 | MQTT abonelikleri | sürekli | mqtt tipi bağlayıcılar |
 | UDP dinleyici | sürekli | `UDP_PORT` verilmişse |
+| TCP dinleyici | sürekli | `TCP_PORT` verilmişse (SIM kartlı cihaz, ham soket) |
 
 Bağlayıcı ayarı değişince işçi 60 sn içinde kendini günceller. Aynı iş iki kopyada çalışmaz (`job_runs` kilidi).
 

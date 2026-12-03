@@ -62,3 +62,21 @@ test('anahtarsız + ayraçlı biçim: ölçüm cihaza yazılır', async () => {
     const [l] = await sql`SELECT value FROM device_latest dl JOIN metrics m ON m.id = dl.metric_id WHERE device_id = ${deviceId} AND m.code = 'volume'`;
     assert.equal(l.value, 42.125);
 });
+
+test('TCP: anahtarsız paket TCP entegrasyonuna gider (UDP entegrasyonuna değil), cevap ayarı bağlayıcıdan okunur', async () => {
+    const { handleTcpPacket } = await import('../src/connectors/udp-listener.js');
+    const tinfo = { address: '10.9.9.9', port: 51000 };
+    let r = await handleTcpPacket(Buffer.from('cihaz-ilk-paket'), tinfo, { sql });
+    assert.match(r.reply, /^ERR key yok .*TCP/);
+    const [{ id: tcpId }] = await sql`
+        INSERT INTO connectors (org_id, type, name, config)
+        VALUES (${orgId}, 'tcp', 'TCP anahtarsız', ${sql.json({ accept_keyless: true, reply: true })}) RETURNING id`;
+    r = await handleTcpPacket(Buffer.from('cihaz-ilk-paket'), tinfo, { sql });
+    assert.equal(r.connector.id, tcpId);
+    assert.equal(r.connector.config.reply, true);
+    const [m] = await sql`SELECT status, payload, source FROM raw_messages WHERE connector_id = ${tcpId} ORDER BY id DESC LIMIT 1`;
+    assert.equal(m.status, 'error');
+    assert.equal(m.payload.text, 'cihaz-ilk-paket');
+    assert.equal(m.source.transport, 'tcp');
+    assert.equal(m.source.ip, '10.9.9.9');
+});

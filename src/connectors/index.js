@@ -5,15 +5,15 @@ import { decryptJson } from '../lib/crypto.js';
 import { bvtPolymeter } from './bvt-polymeter.js';
 import { modbusTcp } from './modbus-tcp.js';
 import { httpPull } from './http-pull.js';
-import { httpPush, httpFlex, chirpstackPush, mbusPush, mqttStream, udpStream } from './push.js';
+import { httpPush, httpFlex, chirpstackPush, mbusPush, mqttStream, udpStream, tcpStream } from './push.js';
 
 export const CONNECTOR_TYPES = Object.fromEntries(
-    [httpPush, httpFlex, chirpstackPush, mbusPush, mqttStream, udpStream, bvtPolymeter, modbusTcp, httpPull].map((c) => [c.type, c]),
+    [httpPush, httpFlex, chirpstackPush, mbusPush, mqttStream, udpStream, tcpStream, bvtPolymeter, modbusTcp, httpPull].map((c) => [c.type, c]),
 );
 
 export const KIND_LABELS = {
     push: 'Cihaz / ağ bize yollar (HTTP)',
-    stream: 'Sürekli bağlantı (MQTT / UDP)',
+    stream: 'Sürekli bağlantı (MQTT / UDP / TCP)',
     pull: 'Sistem kendisi okur (zamanlanmış)',
 };
 

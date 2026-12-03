@@ -1,9 +1,11 @@
 // ═══════════════════════════════════════════════════════════════════════
-// UDP DİNLEYİCİSİ (NB-IoT) — işçi (worker) UDP_PORT'ta paketleri buraya verir.
+// UDP / TCP DİNLEYİCİSİ (NB-IoT, SIM kartlı cihazlar) — işçi (worker) UDP_PORT ve
+// TCP_PORT'ta gelen paketleri buraya verir. TCP'de akış "paketlere" işçide bölünür
+// (satır sonu ya da kısa sessizlik), sonrası UDP ile aynıdır.
 //
 // Paket nasıl bir bağlayıcıya (kuruma) bağlanır?
-//   1. JSON ve içinde "key" (ya da "token") varsa → o tokenın UDP bağlayıcısı
-//   2. Değilse → "Anahtarsız paketleri kabul et" açık olan UDP bağlayıcısı
+//   1. JSON ve içinde "key" (ya da "token") varsa → o tokenın UDP/TCP bağlayıcısı
+//   2. Değilse → "Anahtarsız paketleri kabul et" açık olan (aynı taşımadaki) bağlayıcı
 //      (cihaz key ekleyemiyorsa ya da formatı henüz bilinmiyorsa)
 //   3. Hiçbiri yoksa paket reddedilir (ERR) ve yalnızca işçi loguna yazılır.
 //
@@ -51,19 +53,19 @@ function rawPayload(p) {
     return p.text !== null ? { text: p.text.slice(0, 8000) } : { hex: p.hex.slice(0, 16000) };
 }
 
-async function findConnector(sql, p) {
+async function findConnector(sql, p, type) {
     const key = p.json && !Array.isArray(p.json) ? (p.json.key ?? p.json.token) : null;
     if (key) {
-        const [c] = await sql`SELECT * FROM connectors WHERE ingest_token_hash = ${sha256(String(key))} AND enabled AND type = 'udp'`;
+        const [c] = await sql`SELECT * FROM connectors WHERE ingest_token_hash = ${sha256(String(key))} AND enabled AND type = ${type}`;
         if (!c) return { error: 'geçersiz key' };
         return { connector: c, keyed: true };
     }
-    // Anahtarsız: bu seçeneği açık olan (en eski) UDP bağlayıcısı
+    // Anahtarsız: bu seçeneği açık olan (en eski) aynı tipteki bağlayıcı
     const [c] = await sql`
         SELECT * FROM connectors
-        WHERE enabled AND type = 'udp' AND (config->>'accept_keyless')::boolean IS TRUE
+        WHERE enabled AND type = ${type} AND (config->>'accept_keyless')::boolean IS TRUE
         ORDER BY id LIMIT 1`;
-    if (!c) return { error: 'key yok (paket JSON değil ya da "key" alanı yok; anahtarsız kabul açık bir UDP entegrasyonu da yok)' };
+    if (!c) return { error: `key yok (paket JSON değil ya da "key" alanı yok; anahtarsız kabul açık bir ${type.toUpperCase()} entegrasyonu da yok)` };
     return { connector: c, keyed: false };
 }
 
@@ -71,16 +73,33 @@ async function findConnector(sql, p) {
  * Tek bir UDP paketini işler.
  * @returns {Promise<string>} cihaza dönülecek cevap ("OK" / "ERR ...")
  */
-export async function handleUdpPacket(buf, rinfo = {}, { sql = defaultSql, log = () => {} } = {}) {
-    const p = inspectPacket(buf);
-    const source = { transport: 'udp', ip: rinfo.address ?? null, port: rinfo.port ?? null, bytes: p.bytes };
+export async function handleUdpPacket(buf, rinfo = {}, opts = {}) {
+    return (await handlePacket(buf, rinfo, { ...opts, transport: 'udp' })).reply;
+}
 
-    const found = await findConnector(sql, p);
+/**
+ * TCP bağlantısından ayrılmış tek bir paketi işler.
+ * @returns {Promise<{ reply: string, connector: object|null }>} cevap + bulunan bağlayıcı
+ *          (cevabın cihaza yazılıp yazılmayacağı bağlayıcının "reply" ayarına bağlıdır)
+ */
+export async function handleTcpPacket(buf, rinfo = {}, opts = {}) {
+    return handlePacket(buf, rinfo, { ...opts, transport: 'tcp' });
+}
+
+async function handlePacket(buf, rinfo, { sql = defaultSql, log = () => {}, transport }) {
+    const p = inspectPacket(buf);
+    const source = { transport, ip: rinfo.address ?? null, port: rinfo.port ?? null, bytes: p.bytes };
+
+    const found = await findConnector(sql, p, transport);
     if (!found.connector) {
-        log(`UDP reddedildi ${source.ip}:${source.port} (${p.bytes} bayt): ${found.error} — ${(p.text ?? p.hex).slice(0, 200)}`);
-        return `ERR ${found.error}`;
+        log(`${transport.toUpperCase()} reddedildi ${source.ip}:${source.port} (${p.bytes} bayt): ${found.error} — ${(p.text ?? p.hex).slice(0, 200)}`);
+        return { reply: `ERR ${found.error}`, connector: null };
     }
     const c = found.connector;
+    return { reply: await processPacket(sql, c, p, source), connector: c };
+}
+
+async function processPacket(sql, c, p, source) {
     const cfg = c.config || {};
     const payload = rawPayload(p);
     if (payload && typeof payload === 'object' && !Array.isArray(payload)) { delete payload.key; delete payload.token; }

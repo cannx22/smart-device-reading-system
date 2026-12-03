@@ -110,6 +110,17 @@ curl -X POST '<%= url %>' -H 'Content-Type: text/plain' --data-binary @cercevele
 <pre class="code">{"key":"<%= tok %>","device":{"imei":"861234567890123"},"values":{"volume":12.345,"battery_pct":80}}
 
 # test:  echo -n '{"key":"<%= tok %>","imei":"861234567890123","values":{"volume":1.5}}' | nc -u -w1 <%= host %> 5683</pre>
+    <% } else if (c.type === 'tcp') { %>
+      <p class="small mb-1">Cihaza girilecek sunucu: <code><%= host %></code> · port <code>5050</code> · protokol <strong>TCP</strong> (işçide <code>TCP_PORT</code>, varsayılan 5050). Adres yolu (<code>/...</code>) yoktur; yalnızca alan adı (ya da sunucu IP'si) + port.</p>
+      <p class="small mb-1">Biçim: <code><%= (c.config && c.config.format) || 'generic-json' %></code> ·
+        Anahtarsız paket kabulü: <strong><%= c.config && c.config.accept_keyless ? 'AÇIK — key olmayan / JSON olmayan paketler de alınır' : 'kapalı' %></strong> ·
+        Cevap: <strong><%= c.config && c.config.reply ? 'OK / ERR yazılır' : 'yazılmaz' %></strong>.
+        Metinde her satır, satırsız ya da ikili veride 0,5 sn sessizliğe kadar gelen bayt bir pakettir.
+        Gelen paketleri <a href="/live?connector=<%= c.id %>">Canlı veri</a> sayfasından izleyin.</p>
+<pre class="code">{"key":"<%= tok %>","device":{"imei":"861234567890123"},"values":{"volume":12.345,"battery_pct":80}}
+
+# test:  echo '{"key":"<%= tok %>","imei":"861234567890123","values":{"volume":1.5}}' | nc -q1 <%= host %> 5050
+# anahtarsız kabul açıkken herhangi bir metin:  echo 'merhaba' | nc -q1 <%= host %> 5050</pre>
     <% } else if (c.type === 'mqtt') { %>
       <p class="small mb-1">İşçi <code><%= (c.config && c.config.url) || 'MQTT_URL (sistemin kendi broker\'ı)' %></code> adresine bağlanır ve
         <code><%= (c.config && c.config.topic) || '#' %></code> konusuna abone olur. Biçim: <code><%= (c.config && c.config.format) || 'generic-json' %></code>.</p>

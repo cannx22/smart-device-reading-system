@@ -50,11 +50,14 @@ services:
       - MQTT_USERNAME=${SERVICE_USER_MQTT}
       - MQTT_PASSWORD=${SERVICE_PASSWORD_MQTT}
       - UDP_PORT=${UDP_PORT:-5683}
+      - TCP_PORT=${TCP_PORT:-5050}
       - RAW_RETENTION_DAYS=${RAW_RETENTION_DAYS:-30}
       - LOG_LEVEL=${LOG_LEVEL:-info}
     ports:
       # NB-IoT cihazlarının UDP ile doğrudan ulaşması için (Coolify proxy'si UDP taşımaz)
       - "${UDP_PORT:-5683}:${UDP_PORT:-5683}/udp"
+      # SIM kartlı cihazların ham TCP soketi için (Coolify proxy'si ham TCP taşımaz)
+      - "${TCP_PORT:-5050}:${TCP_PORT:-5050}/tcp"
     depends_on:
       db:
         condition: service_healthy

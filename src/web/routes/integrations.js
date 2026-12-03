@@ -56,7 +56,7 @@ function parseForm(def, body, oldSecrets = {}) {
     return { cfg, secrets };
 }
 
-const usesToken = (def) => def && (def.kind === 'push' || def.type === 'udp');
+const usesToken = (def) => def && (def.kind === 'push' || def.type === 'udp' || def.type === 'tcp');
 
 export default async function integrationRoutes(app) {
     const view = requireRole('operator');

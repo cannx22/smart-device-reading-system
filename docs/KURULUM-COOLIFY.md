@@ -12,7 +12,7 @@ Depo: **https://github.com/cannx22/smart-device-reading-system** (dal: `main`)
 | Servis | Görev | Dışarı açık |
 |---|---|---|
 | `app` | Web arayüzü + REST API + veri alma uçları (`/ingest`) | Coolify proxy'si üzerinden https (port 3000) |
-| `worker` | Zamanlanmış işler, BVT/Modbus okumaları, MQTT abonelikleri, NB-IoT UDP dinleyicisi | UDP **5683** |
+| `worker` | Zamanlanmış işler, BVT/Modbus okumaları, MQTT abonelikleri, NB-IoT UDP ve TCP dinleyicisi | UDP **5683**, TCP **5050** |
 | `db` | PostgreSQL 16 + TimescaleDB | hayır |
 | `mqtt` | Eclipse Mosquitto (kullanıcı adı/şifreli) | TCP **1883** |
 
@@ -59,6 +59,7 @@ Depo: **https://github.com/cannx22/smart-device-reading-system** (dal: `main`)
 | `ADMIN_ORG_SLUG` | `malatya` | İlk kurumun kısa adı (küçük harf, tire) |
 | `ADMIN_ORG_NAME` | `Malatya Su İdaresi` | İlk kurumun adı |
 | `UDP_PORT` | `5683` | NB-IoT UDP portu |
+| `TCP_PORT` | `5050` | SIM kartlı cihazların ham TCP portu |
 | `MQTT_PORT` | `1883` | MQTT'nin sunucuda açılacağı port |
 | `RAW_RETENTION_DAYS` | `30` | Ham mesajların saklanma süresi |
 
@@ -91,6 +92,7 @@ Depo: **https://github.com/cannx22/smart-device-reading-system** (dal: `main`)
 ## Adım 8 — Güvenlik duvarı (yalnızca kullanacaksanız)
 
 - NB-IoT UDP: sunucuda **UDP 5683** açık olmalı.
+- SIM kartlı cihaz TCP: sunucuda **TCP 5050** açık olmalı.
 - MQTT: sahadaki cihazlar bağlanacaksa **TCP 1883** açık olmalı. Kullanmayacaksanız `docker-compose.yml`'deki
   `mqtt` servisinin `ports` satırlarını silebilirsiniz (işçi broker'a iç ağdan bağlanmaya devam eder).
 - Bulut sağlayıcınızın (Hetzner, AWS, vb.) güvenlik grubunda ve sunucudaki `ufw`'de bu portları açın.

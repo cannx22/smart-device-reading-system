@@ -4,7 +4,7 @@
   <a href="/integrations" class="btn btn-outline-secondary">Geri</a>
 </div>
 <p class="text-body-secondary">Veri kaynağının türünü seçin.</p>
-<% const icons = { 'http-push': 'bi-broadcast', chirpstack: 'bi-wifi', 'mbus-http': 'bi-diagram-2', mqtt: 'bi-hdd-network', udp: 'bi-reception-3',
+<% const icons = { 'http-push': 'bi-broadcast', chirpstack: 'bi-wifi', 'mbus-http': 'bi-diagram-2', mqtt: 'bi-hdd-network', udp: 'bi-reception-3', tcp: 'bi-plug',
                    'bvt-polymeter': 'bi-cloud-download', 'modbus-tcp': 'bi-cpu', 'http-pull': 'bi-arrow-down-circle' }; %>
 <% for (const kind of ['push', 'stream', 'pull']) { const list = Object.values(TYPES).filter((t) => t.kind === kind); if (!list.length) continue; %>
   <h2 class="h6 text-uppercase text-body-secondary mt-4 mb-2"><%= KIND_LABELS[kind] %></h2>

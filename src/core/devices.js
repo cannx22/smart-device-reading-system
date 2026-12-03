@@ -24,7 +24,7 @@ const CONNECTOR_MATCH = {
 };
 const PROTOCOL_MATCH = {
     lorawan: ['chirpstack', 'mqtt'],
-    nbiot: ['http-push', 'udp', 'mqtt'],
+    nbiot: ['http-push', 'udp', 'tcp', 'mqtt'],
     mbus: ['mbus-http', 'mqtt'],
     wmbus: ['mbus-http', 'http-push', 'mqtt'],
     modbus: ['modbus-tcp'],

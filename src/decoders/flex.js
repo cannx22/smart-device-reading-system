@@ -6,12 +6,14 @@
 //   POST application/json             {"imei":"8612...","volume":12.5}   (düz)  ya da genel JSON biçimi
 //   POST x-www-form-urlencoded        imei=8612...&volume=12.5
 //   POST text/plain                   imei=8612...&volume=12.5   |  {"imei":...}  |  8612...|07|...|12.5 (ayraçlı)
+//   TR Meter (EG800K) satırı          E5,IMEI,ICCID,sayaç no,endeks BCD,...   (bkz. trmeter.js)
 //
 // Düz nesnede kimlik alanları (imei, iccid, dev_eui, meter_number, serial, id) cihazı bulur;
 // diğer alanlar ölçüm olarak eşlenir (volume, index, bat, rssi... — values.js eşlemesi + bağlayıcı alan eşlemesi).
 // ═══════════════════════════════════════════════════════════════════════
 import { decodeGenericMessage } from './generic-json.js';
 import { decodeDelimitedBody } from './delimited.js';
+import { findTrmeterLine, decodeTrmeterLine } from './trmeter.js';
 
 const ID_FLAT = {
     imei: 'imei', iccid: 'iccid', dev_eui: 'dev_eui', deveui: 'dev_eui', meter_number: 'meter_number', meter: 'meter_number',
@@ -49,6 +51,9 @@ function isPrintable(s) {
  * @param {object} opts  generic-json seçenekleri + textFormat ('auto'|'delimited'), columns, delimiter, mediumFilter
  */
 export function decodeFlexBody(body, opts = {}) {
+    // Bilinen cihaz satırları (ör. TR Meter "E5,IMEI,...") önce denenir
+    const trLine = findTrmeterLine(body);
+    if (trLine) return [decodeTrmeterLine(trLine)];
     if (Buffer.isBuffer(body)) {
         const s = body.toString('utf8');
         if (!isPrintable(s)) throw new Error('İkili (binary) veri geldi — bu cihaz için özel çözücü gerekli (ham HEX kaydedildi)');

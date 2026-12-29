@@ -12,6 +12,7 @@ import { sql } from '../../db.js';
 import { config } from '../../config.js';
 import { requireRole } from '../auth.js';
 import { CONNECTOR_TYPES } from '../../connectors/index.js';
+import { reprocessRaw } from '../../core/reprocess.js';
 
 /** Kaynak sekmeleri → bağlayıcı tipleri */
 export const LIVE_SOURCES = {
@@ -65,6 +66,23 @@ export default async function liveRoutes(app) {
             title: 'Canlı veri', connectors: list, sources: LIVE_SOURCES, source,
             connectorId: preConn?.id ?? null, scripts: ['/public/live.js'], retentionDays: config.rawRetentionDays,
         });
+    });
+
+    // Tek bir hatalı / eşleşmeyen paketi yeniden işle (detay panelindeki düğme)
+    app.post('/live/reprocess', { preHandler: requireRole('operator') }, async (req) => {
+        const id = parseInt(req.body?.id, 10);
+        if (!id) return { error: 'id gerekli' };
+        const r = await reprocessRaw({ orgId: req.org.id, ids: [id] });
+        const [row] = await sql`
+            SELECT r.status, r.error, r.device_id, r.payload, d.serial_no, d.name AS device_name
+            FROM raw_messages r LEFT JOIN devices d ON d.id = r.device_id WHERE r.id = ${id} AND r.org_id = ${req.org.id}`;
+        return {
+            ok: r.processed > 0, result: r,
+            item: row ? {
+                status: row.status, error: row.error, summary: summarize(row.payload, row.error), payload: payloadText(row.payload),
+                device: row.device_id ? { id: row.device_id, label: row.serial_no || row.device_name || `#${row.device_id}` } : null,
+            } : null,
+        };
     });
 
     app.get('/live/feed.json', { preHandler: requireRole('operator') }, async (req) => {

@@ -36,10 +36,12 @@ const CHUNK = 500;
  * @param {Array}  opts.messages      ortak mesaj listesi
  * @param {'all'|'errors'|'none'} [opts.storeRaw='all']  ham arşiv politikası
  * @param {object} [opts.source]      verinin geliş bilgisi (canlı izleme): { transport, ip, port, topic, bytes }
+ * @param {boolean} [opts.collect]    true ise stats.items'a mesaj başına sonuç yazılır
  * @returns {Promise<{received:number, matched:number, unmatched:number, registered:number, measurements:number, errors:number}>}
  */
-export async function ingest({ orgId, connector = null, messages, storeRaw = 'all', source = null, sql = defaultSql }) {
+export async function ingest({ orgId, connector = null, messages, storeRaw = 'all', source = null, sql = defaultSql, collect = false }) {
     const stats = { received: 0, matched: 0, unmatched: 0, registered: 0, measurements: 0, errors: 0 };
+    if (collect) stats.items = [];   // mesaj başına sonuç (yeniden işleme için)
     const catalog = await metricsCatalog();
     for (let i = 0; i < messages.length; i += CHUNK) {
         await processChunk(sql, orgId, connector, messages.slice(i, i + CHUNK), storeRaw, catalog, stats, source);
@@ -113,6 +115,8 @@ async function processChunk(sql, orgId, connector, chunk, storeRaw, catalog, sta
         if (status === 'processed') stats.matched++;
         else if (status === 'unmatched') stats.unmatched++;
         else stats.errors++;
+        stats.items?.push({ status, deviceId: it.deviceId, error: it.error,
+                            deviceRef: it.refs[0] ? `${it.refs[0].kind}:${it.refs[0].value}` : null, payload: it.msg.raw ?? null });
         if (storeRaw === 'none' || (storeRaw === 'errors' && status === 'processed')) continue;
         rawRows.push({
             org_id: orgId,

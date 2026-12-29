@@ -5,6 +5,7 @@ import { requireRole, audit } from '../auth.js';
 import { CONNECTOR_TYPES, KIND_LABELS, runConnector } from '../../connectors/index.js';
 import { encryptJson, decryptJson, randomToken, sha256 } from '../../lib/crypto.js';
 import { normalizeIdentifier, IDENTIFIER_KINDS } from '../../lib/identifiers.js';
+import { reprocessRaw } from '../../core/reprocess.js';
 
 export const SCHEDULE_PRESETS = [
     { value: '*/5 * * * *', label: 'Her 5 dakikada' },
@@ -123,9 +124,12 @@ export default async function integrationRoutes(app) {
         const [{ unmatched }] = await sql`
             SELECT count(DISTINCT device_ref)::int AS unmatched FROM raw_messages
             WHERE org_id = ${req.org.id} AND connector_id = ${c.id} AND status = 'unmatched'`;
+        const [{ failed }] = await sql`
+            SELECT count(*)::int AS failed FROM raw_messages
+            WHERE org_id = ${req.org.id} AND connector_id = ${c.id} AND status IN ('error', 'unmatched')`;
         const tokenShown = req.query.token && sha256(req.query.token) === c.ingest_token_hash ? req.query.token : null;
         return reply.render('integrations-detail', {
-            title: c.name, c, def, KIND_LABELS, messages, runs, device_count, unmatched, status,
+            title: c.name, c, def, KIND_LABELS, messages, runs, device_count, unmatched, failed, status,
             deviceTypes: await deviceTypesFor(req), usesToken: usesToken(def),
             baseUrl: config.publicUrl, token: tokenShown, IDENTIFIER_KINDS,
         });
@@ -182,6 +186,19 @@ export default async function integrationRoutes(app) {
         await sql`UPDATE connectors SET ingest_token_hash = ${sha256(token)}, ingest_token_hint = ${token.slice(0, 6)} WHERE id = ${c.id}`;
         await audit(req, 'connector.token_rotate', 'connector', c.id);
         return reply.render('integrations-token', { title: 'Yeni token', c, token, ingestUrl: `${config.publicUrl}/ingest/${token}`, rotated: true });
+    });
+
+    // Hatalı / eşleşmeyen ham mesajları bugünkü çözücülerle yeniden işle (cihaz sonradan kaydedildiyse geçmiş veri kazanılır)
+    app.post('/integrations/:id/reprocess', { preHandler: edit }, async (req, reply) => {
+        const c = await loadConnector(req, req.params.id);
+        const r = await reprocessRaw({ orgId: req.org.id, connectorId: c.id });
+        await audit(req, 'connector.reprocess', 'connector', c.id, r);
+        if (!r.checked) return reply.flash('info', 'Yeniden işlenecek hatalı / eşleşmeyen mesaj yok.').redirect(`/integrations/${c.id}#messages`);
+        const fmt = (iso) => new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
+        const msg = `${r.checked} mesaj yeniden işlendi: ${r.processed} tanesi cihaza yazıldı (${r.measurements} ölçüm)`
+            + (r.processed ? `, ${fmt(r.first)} – ${fmt(r.last)}` : '')
+            + (r.still_failed ? `. ${r.still_failed} tanesi hâlâ işlenemiyor — ör. ${r.errors[0]}` : '.');
+        return reply.flash(r.processed ? 'success' : 'warning', msg).redirect(`/integrations/${c.id}#messages`);
     });
 
     app.post('/integrations/:id/run', { preHandler: edit }, async (req, reply) => {

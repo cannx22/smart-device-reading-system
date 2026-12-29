@@ -136,11 +136,20 @@ curl -X POST '<%= url %>' -H 'Content-Type: text/plain' --data-binary @cercevele
 <div class="card mb-3" id="messages">
   <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
     <span><i class="bi bi-inbox me-1"></i>Son ham mesajlar</span>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+    <% if (isAdmin && failed > 0) { %>
+      <form method="post" action="/integrations/<%= c.id %>/reprocess" class="d-inline"
+            data-confirm="<%= failed %> hatalı / eşleşmeyen mesaj bugünkü çözücülerle yeniden işlensin mi? Cihazı sonradan kaydettiyseniz geçmiş verisi, paketlerin geldiği zamanla sisteme yazılır.">
+        <input type="hidden" name="_csrf" value="<%= req.csrf %>">
+        <button class="btn btn-sm btn-outline-primary" title="Cihaz sonradan kaydedildiyse ya da çözücü sonradan eklendiyse geçmiş veri kazanılır"><i class="bi bi-arrow-clockwise me-1"></i>Hatalı/eşleşmeyen <%= failed %> mesajı yeniden işle</button>
+      </form>
+    <% } %>
     <div class="btn-group btn-group-sm">
       <a class="btn btn-outline-secondary <%= !status ? 'active' : '' %>" href="?#messages">Tümü</a>
       <a class="btn btn-outline-secondary <%= status === 'processed' ? 'active' : '' %>" href="?status=processed#messages">İşlendi</a>
       <a class="btn btn-outline-secondary <%= status === 'unmatched' ? 'active' : '' %>" href="?status=unmatched#messages">Eşleşmedi</a>
       <a class="btn btn-outline-secondary <%= status === 'error' ? 'active' : '' %>" href="?status=error#messages">Hata</a>
+    </div>
     </div>
   </div>
   <div class="table-responsive">

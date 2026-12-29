@@ -18,6 +18,7 @@ import { sha256 } from '../lib/crypto.js';
 import { decodeBody } from '../decoders/index.js';
 import { ingest, storeRawError } from '../core/pipeline.js';
 import { metricsCatalog } from '../core/catalog.js';
+import { findTrmeterLine, decodeTrmeterLine } from '../decoders/trmeter.js';
 
 const parseJson = (v) => {
     if (!v) return {};
@@ -112,7 +113,10 @@ async function processPacket(sql, c, p, source) {
             columns: cfg.columns, delimiter: cfg.delimiter, mediumFilter: cfg.medium_filter,
         };
         const format = cfg.format || 'generic-json';
-        if (format === 'delimited') {
+        const trLine = p.text !== null ? findTrmeterLine(p.text) : null;
+        if (trLine) {
+            messages = [decodeTrmeterLine(trLine)];
+        } else if (format === 'delimited') {
             if (p.text === null) throw new Error('Paket metin değil (ikili veri) — ayraçlı biçim çözülemez');
             messages = decodeBody('delimited', p.text, opts);
             if (!messages.length) return 'OK';   // filtreye takılan paket (ör. su dışı sayaç)

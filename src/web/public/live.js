@@ -71,8 +71,37 @@
       + '<div class="col-lg-8"><div class="small fw-semibold mb-1">Ham içerik</div><pre class="code live-pre">' + esc(it.payload) + '</pre></div>'
       + '<div class="col-lg-4"><div class="small fw-semibold mb-1">Geliş bilgisi</div><pre class="code live-pre">'
       + esc(JSON.stringify(Object.assign({ id: it.id, zaman: new Date(it.at).toLocaleString('tr-TR'), entegrasyon_tipi: it.connector && it.connector.type }, it.meta || {}), null, 2))
-      + '</pre></div></div></td>';
+      + '</pre>'
+      + (it.status === 'error' || it.status === 'unmatched'
+        ? '<button type="button" class="btn btn-sm btn-outline-primary mt-1 live-reprocess" data-id="' + it.id + '"><i class="bi bi-arrow-clockwise me-1"></i>Yeniden işle</button>'
+          + '<div class="small text-body-secondary mt-1 live-reprocess-msg">Cihaz sonradan kaydedildiyse paket, geldiği zamanla cihaza yazılır.</div>'
+        : '')
+      + '</div></div></td>';
   }
+
+  // Detaydaki "Yeniden işle" düğmesi
+  body.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('.live-reprocess');
+    if (!btn) return;
+    e.stopPropagation();
+    btn.disabled = true;
+    var msg = btn.parentNode.querySelector('.live-reprocess-msg');
+    fetch('/live/reprocess', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': (window.SDRS && window.SDRS.csrf) || '' },
+      body: JSON.stringify({ id: Number(btn.dataset.id) })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.error) { msg.textContent = j.error; btn.disabled = false; return; }
+      var it = j.item;
+      if (j.ok && it) {
+        msg.innerHTML = '<span class="text-success fw-semibold">İşlendi</span> → ' + esc(it.device ? it.device.label : '') + ' · ' + esc(it.summary);
+        btn.remove();
+      } else {
+        msg.innerHTML = '<span class="text-danger">Hâlâ işlenemiyor:</span> ' + esc((it && it.error) || (j.result.errors || [])[0] || 'bilinmeyen neden');
+        btn.disabled = false;
+      }
+    }).catch(function () { msg.textContent = 'İstek başarısız'; btn.disabled = false; });
+  });
 
   function matchesText(tr) {
     if (!state.text) return true;

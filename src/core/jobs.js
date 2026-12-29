@@ -55,7 +55,7 @@ export async function computeDailyConsumption(sql = defaultSql, { days = 2, tz =
                COALESCE(prev_last, first_v) AS start_value,
                last_v,
                CASE WHEN last_v - COALESCE(prev_last, first_v) < 0 THEN NULL
-                    ELSE last_v - COALESCE(prev_last, first_v) END,
+                    ELSE round((last_v - COALESCE(prev_last, first_v))::numeric, 6)::float8 END,
                samples,
                CASE WHEN last_v - COALESCE(prev_last, first_v) < 0 THEN 'reverse' END
         FROM withprev

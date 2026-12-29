@@ -243,7 +243,7 @@ export default async function apiRoutes(app) {
         } else if (interval === 'hour' || interval === 'day') {
             items = await sql`
                 SELECT date_trunc(${interval}, ts AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul' AS ts,
-                       avg(value) AS avg, min(value) AS min, max(value) AS max,
+                       round(avg(value)::numeric, 6)::float8 AS avg, min(value) AS min, max(value) AS max,
                        (array_agg(value ORDER BY ts DESC))[1] AS last, count(*)::int AS samples
                 FROM measurements
                 WHERE device_id = ${id} AND metric_id = ${metric.id} AND ts BETWEEN ${from} AND ${to}
@@ -261,8 +261,11 @@ export default async function apiRoutes(app) {
         const to = req.query.to || new Date().toISOString().slice(0, 10);
         const from = req.query.from || new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw bad('from/to biçimi YYYY-MM-DD olmalı');
+        // Kayan nokta artığı (0.0059999999999999915) dış sistemlere gitmesin: 6 ondalık
         const items = await sql`
-            SELECT dc.day::text AS day, m.code AS metric, m.unit, dc.start_value, dc.end_value, dc.consumption, dc.samples, dc.anomaly
+            SELECT dc.day::text AS day, m.code AS metric, m.unit,
+                   round(dc.start_value::numeric, 6)::float8 AS start_value, round(dc.end_value::numeric, 6)::float8 AS end_value,
+                   round(dc.consumption::numeric, 6)::float8 AS consumption, dc.samples, dc.anomaly
             FROM daily_consumption dc JOIN metrics m ON m.id = dc.metric_id
             WHERE dc.device_id = ${id} AND dc.day BETWEEN ${from}::date AND ${to}::date
             ORDER BY dc.day, m.code`;

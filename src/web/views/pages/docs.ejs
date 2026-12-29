@@ -173,7 +173,9 @@ GET  <%= baseUrl %>/api/v1/alarms?status=open
 POST <%= baseUrl %>/api/v1/devices          (write)
 POST <%= baseUrl %>/api/v1/measurements     (write / ingest — gövde: genel JSON biçimi)
 GET  <%= baseUrl %>/api/v1/openapi.json</pre>
-      <p class="small text-body-secondary mb-0">Tüm cevaplar JSON'dur; hatalar <code>{"error": "..."}</code> biçimindedir.</p>
+      <p class="small text-body-secondary">Tüm cevaplar JSON'dur; hatalar <code>{"error": "..."}</code> biçimindedir.</p>
+      <h3 id="api-paylas">Tek bir sayacın verisini dışarıya vermek</h3>
+      <p class="small mb-0">Cihaz sayfasında <strong>API ile paylaş</strong> (ya da API anahtarı formunda <em>Cihazlar</em> alanı) ile <strong>cihaza kısıtlı</strong> bir anahtar oluşturun. Bu anahtar yalnızca okuma yapar ve yalnızca seçilen cihaz(lar)ın bilgisini, ölçümlerini, günlük tüketimini ve alarmlarını görür; diğer cihazlar listelenmez, konumlar ve web arayüzü kapalıdır. İhtiyaç bitince anahtarı iptal edin.</p>
     </div></section>
   </div>
 </div>

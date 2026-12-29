@@ -8,7 +8,22 @@
       <input class="form-control font-monospace" id="newKey" value="<%= newKey.key %>" readonly>
       <button class="btn btn-outline-dark" type="button" onclick="var i=document.getElementById('newKey');i.select();navigator.clipboard&&navigator.clipboard.writeText(i.value);this.textContent='Kopyalandı'">Kopyala</button>
     </div>
-    <div class="small mt-2">Kullanım: <code>curl -H "Authorization: Bearer <%= newKey.key.slice(0, 10) %>…" <%= publicUrl %>/api/v1/devices</code></div>
+    <% if (newKey.deviceIds && newKey.deviceIds.length) { const dId = newKey.deviceIds[0]; %>
+      <div class="small mt-2">Bu anahtar <strong>yalnızca okuma</strong> yapar ve yalnızca seçilen <%= newKey.deviceIds.length %> cihazı görür. Karşı tarafa anahtarla birlikte şu adresleri verin:</div>
+<pre class="code small mt-2 mb-0"># Cihaz bilgisi + son değerler
+curl -H "Authorization: Bearer <%= newKey.key %>" <%= publicUrl %>/api/v1/devices/<%= dId %>
+
+# Ölçüm geçmişi (metric: volume, battery_pct, rssi... · interval: raw | hour | day)
+curl -H "Authorization: Bearer <%= newKey.key %>" "<%= publicUrl %>/api/v1/devices/<%= dId %>/measurements?metric=volume&amp;from=2026-12-01&amp;interval=raw"
+
+# Günlük tüketim
+curl -H "Authorization: Bearer <%= newKey.key %>" "<%= publicUrl %>/api/v1/devices/<%= dId %>/consumption?from=2026-12-01"
+
+# Erişebildiği cihazlar
+curl -H "Authorization: Bearer <%= newKey.key %>" <%= publicUrl %>/api/v1/devices</pre>
+    <% } else { %>
+      <div class="small mt-2">Kullanım: <code>curl -H "Authorization: Bearer <%= newKey.key.slice(0, 10) %>…" <%= publicUrl %>/api/v1/devices</code></div>
+    <% } %>
   </div>
 <% } %>
 <div class="row g-3">
@@ -17,13 +32,14 @@
       <div class="card-header">Anahtarlar</div>
       <div class="table-responsive">
         <table class="table table-sm mb-0">
-          <thead><tr><th>Ad</th><th>Başlangıç</th><th>Yetkiler</th><th>Oluşturan</th><th>Son kullanım</th><th></th></tr></thead>
+          <thead><tr><th>Ad</th><th>Başlangıç</th><th>Yetkiler</th><th>Cihazlar</th><th>Oluşturan</th><th>Son kullanım</th><th></th></tr></thead>
           <tbody>
           <% for (const k of keys) { %>
             <tr class="<%= k.revoked_at ? 'opacity-50' : '' %>">
               <td class="fw-semibold"><%= k.name %> <% if (k.revoked_at) { %><span class="badge text-bg-secondary">iptal</span><% } %></td>
               <td class="mono small"><%= k.prefix %>…</td>
               <td><% for (const s of k.scopes) { %><span class="badge text-bg-light border me-1"><%= s %></span><% } %></td>
+              <td class="small"><% if (k.device_ids && k.device_ids.length) { %><% for (const d of (k.devices || [])) { %><a href="/devices/<%= d.id %>" class="badge text-bg-info text-decoration-none me-1"><%= d.label %></a><% } %><% } else { %><span class="text-body-secondary">tümü</span><% } %></td>
               <td class="small"><%= k.created_by_name || '—' %><br><span class="text-body-secondary"><%= h.fmtDate(k.created_at, false) %></span></td>
               <td class="small"><%= h.ago(k.last_used_at) %></td>
               <td class="text-end">
@@ -34,7 +50,7 @@
               </td>
             </tr>
           <% } %>
-          <% if (!keys.length) { %><tr><td colspan="6" class="text-center text-body-secondary py-4">Henüz API anahtarı yok.</td></tr><% } %>
+          <% if (!keys.length) { %><tr><td colspan="7" class="text-center text-body-secondary py-4">Henüz API anahtarı yok.</td></tr><% } %>
           </tbody>
         </table>
       </div>
@@ -46,7 +62,11 @@
       <div class="card-body">
         <form method="post" action="/admin/api-keys">
           <input type="hidden" name="_csrf" value="<%= req.csrf %>">
-          <div class="mb-3"><label class="form-label small fw-semibold">Ad *</label><input name="name" class="form-control" required maxlength="80" placeholder="ör. Faturalama sistemi"></div>
+          <div class="mb-3"><label class="form-label small fw-semibold">Ad *</label><input name="name" class="form-control" required maxlength="80" placeholder="ör. Faturalama sistemi" value="<%= preDevice ? preDevice.label + ' — dış paylaşım' : '' %>"></div>
+          <div class="mb-3"><label class="form-label small fw-semibold">Cihazlar <span class="fw-normal text-body-secondary">(boş = tümü)</span></label>
+            <input name="devices" class="form-control" maxlength="2000" placeholder="ör. 861234567890123, SN-0042, #12" value="<%= preDevice ? '#' + preDevice.id : '' %>">
+            <div class="form-text">Seri no, IMEI / sayaç no ya da cihaz no (#12). Doldurulursa anahtar <strong>yalnızca bu cihazları</strong> görür ve yalnızca okuma yapar — bir sayacın verisini dış birine vermek için.<% if (preDevice) { %> Seçili: <strong><%= preDevice.label %></strong>.<% } %></div>
+          </div>
           <div class="mb-3"><label class="form-label small fw-semibold">Yetkiler</label>
             <% for (const [s, l] of Object.entries(SCOPES)) { %>
               <div class="form-check"><input class="form-check-input" type="checkbox" name="scopes" value="<%= s %>" id="sc_<%= s %>" <%= s === 'read' ? 'checked' : '' %>>

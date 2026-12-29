@@ -8,6 +8,7 @@
 //   req.memberships kullanıcının üye olduğu kurumlar (kurum değiştirici için)
 //   req.csrf        formlara konacak CSRF anahtarı
 // API anahtarıyla gelen isteklerde req.apiKey dolu olur (CSRF aranmaz).
+// Cihaza kısıtlı anahtar (req.apiKey.deviceIds dolu) yalnızca /api/v1 altında geçerlidir.
 // ═══════════════════════════════════════════════════════════════════════
 import bcrypt from 'bcryptjs';
 import { sql } from '../db.js';
@@ -66,11 +67,14 @@ export async function loadIdentity(req) {
     if (auth.startsWith('Bearer sdrs_')) {
         const key = auth.slice(7).trim();
         const [k] = await sql`
-            SELECT k.id, k.org_id, k.scopes, o.slug, o.name, o.timezone
+            SELECT k.id, k.org_id, k.scopes, k.device_ids, o.slug, o.name, o.timezone
             FROM api_keys k JOIN organizations o ON o.id = k.org_id
             WHERE k.key_hash = ${sha256(key)} AND k.revoked_at IS NULL AND o.active`;
+        const deviceIds = k?.device_ids?.length ? k.device_ids : null;
+        // Kısıtlı anahtar web sayfalarına / diğer uçlara erişemez (kimliksiz sayılır)
+        if (k && deviceIds && !req.url.startsWith('/api/v1/')) return;
         if (k) {
-            req.apiKey = { id: k.id, scopes: k.scopes };
+            req.apiKey = { id: k.id, scopes: k.scopes, deviceIds };
             req.org = { id: k.org_id, slug: k.slug, name: k.name, timezone: k.timezone };
             req.role = k.scopes.includes('write') ? 'operator' : 'viewer';
             sql`UPDATE api_keys SET last_used_at = now() WHERE id = ${k.id}`.catch(() => {});

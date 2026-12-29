@@ -5,6 +5,8 @@
 //          veya tarayıcı oturumu (çerez). Çerezle YAZMA yapılacaksa
 //          X-CSRF-Token başlığı gerekir (window.SDRS.csrf).
 // Kapsam:  read → okuma, write → cihaz/konum yazma, ingest → ölçüm gönderme
+// Cihaza kısıtlı anahtar: yalnızca kendi cihazlarını görür (cihaz, ölçüm, tüketim, alarm);
+//          konumlar kapalıdır. Kısıt req.apiKey.deviceIds'tedir.
 // Hata:    { "error": "açıklama" }  · Sayfalama: ?limit=100&offset=0 (en fazla 1000)
 // Belge:   GET /api/v1/openapi.json
 // ═══════════════════════════════════════════════════════════════════════
@@ -24,6 +26,16 @@ class ApiError extends Error {
 }
 const bad = (m) => new ApiError(400, m);
 const notFound = (m = 'Bulunamadı') => new ApiError(404, m);
+
+/** Cihaza kısıtlı anahtarın izinli cihazları (kısıt yoksa null) */
+const allowedDevices = (req) => req.apiKey?.deviceIds ?? null;
+function assertDeviceAllowed(req, id) {
+    const ids = allowedDevices(req);
+    if (ids && !ids.includes(id)) throw notFound('Cihaz bulunamadı');
+}
+function denyRestricted(req) {
+    if (allowedDevices(req)) throw new ApiError(403, 'Bu anahtar yalnızca belirli cihazlara erişebilir');
+}
 
 function paging(q) {
     const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 100));
@@ -125,8 +137,10 @@ export default async function apiRoutes(app) {
         const location = intOrNull(q.location);
         const since = dateOrNull(q.updated_since, 'updated_since');
         const term = q.q ? `%${String(q.q).toLowerCase()}%` : null;
+        const only = allowedDevices(req);
         const where = sql`
             d.org_id = ${req.org.id}
+            ${only ? sql`AND d.id = ANY(${only}::int[])` : sql``}
             ${q.category ? sql`AND dt.category = ${q.category}` : sql``}
             ${q.type ? sql`AND dt.code = ${q.type}` : sql``}
             ${q.comm ? sql`AND d.comm_status = ${q.comm}` : sql``}
@@ -145,7 +159,11 @@ export default async function apiRoutes(app) {
         return { total, limit, offset, items: await decorateDevices(rows) };
     });
 
-    app.get('/devices/:id', read, async (req) => getDevice(req.org.id, intOrNull(req.params.id)));
+    app.get('/devices/:id', read, async (req) => {
+        const id = intOrNull(req.params.id);
+        assertDeviceAllowed(req, id);
+        return getDevice(req.org.id, id);
+    });
 
     app.post('/devices', write, async (req, reply) => {
         const b = req.body || {};
@@ -208,6 +226,7 @@ export default async function apiRoutes(app) {
 
     app.get('/devices/:id/measurements', read, async (req) => {
         const id = intOrNull(req.params.id);
+        assertDeviceAllowed(req, id);
         await getDevice(req.org.id, id);
         const catalog = await metricsCatalog();
         const metric = catalog.byCode.get(String(req.query.metric || 'volume'));
@@ -237,6 +256,7 @@ export default async function apiRoutes(app) {
 
     app.get('/devices/:id/consumption', read, async (req) => {
         const id = intOrNull(req.params.id);
+        assertDeviceAllowed(req, id);
         await getDevice(req.org.id, id);
         const to = req.query.to || new Date().toISOString().slice(0, 10);
         const from = req.query.from || new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
@@ -251,6 +271,7 @@ export default async function apiRoutes(app) {
 
     // ── Konumlar ─────────────────────────────────────────────────
     app.get('/locations', read, async (req) => {
+        denyRestricted(req);
         const q = req.query;
         const { limit, offset } = paging(q);
         const parent = q.parent_id === 'root' ? 'root' : intOrNull(q.parent_id);
@@ -268,6 +289,7 @@ export default async function apiRoutes(app) {
     });
 
     app.get('/locations/:id', read, async (req) => {
+        denyRestricted(req);
         const id = intOrNull(req.params.id);
         const [loc] = await sql`
             SELECT id, parent_id, kind, name, code, address, floor, latitude, longitude, geometry, status, status_at, path, meta, created_at
@@ -318,8 +340,10 @@ export default async function apiRoutes(app) {
         const q = req.query;
         const { limit, offset } = paging(q);
         const status = q.status ?? 'active';
+        const only = allowedDevices(req);
         const where = sql`
             a.org_id = ${req.org.id}
+            ${only ? sql`AND a.device_id = ANY(${only}::int[])` : sql``}
             ${status === 'active' ? sql`AND a.status <> 'closed'` : status === 'all' ? sql`` : sql`AND a.status = ${status}`}
             ${q.severity ? sql`AND a.severity = ${q.severity}` : sql``}
             ${q.device_id ? sql`AND a.device_id = ${intOrNull(q.device_id)}` : sql``}`;

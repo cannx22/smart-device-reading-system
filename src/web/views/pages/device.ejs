@@ -40,6 +40,7 @@
       </form>
     <% } %>
     <% if (isOp) { %><button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editDeviceModal"><i class="bi bi-pencil me-1"></i>Düzenle</button><% } %>
+    <% if (h.hasRole(req, 'admin')) { %><a class="btn btn-sm btn-outline-secondary" href="/admin/api-keys?device=<%= d.id %>" title="Bu cihazın verisini dış bir sisteme API ile ver"><i class="bi bi-share me-1"></i>API ile paylaş</a><% } %>
     <% if (isTech && d.status === 'installed') { %>
       <form method="post" action="/devices/<%= d.id %>/remove" class="d-inline" data-confirm="Cihaz sökülsün mü? Kayıt silinmez, &quot;söküldü&quot; olarak saklanır.">
         <input type="hidden" name="_csrf" value="<%= req.csrf %>">

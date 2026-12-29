@@ -117,11 +117,42 @@ export default async function adminRoutes(app) {
     });
 
     // ── b) API anahtarları ──────────────────────────────────────
+    // Anahtar listesi + kısıtlı anahtarların cihaz adları
+    const listKeys = (orgId) => sql`
+        SELECT k.*, u.username AS created_by_name,
+               (SELECT json_agg(json_build_object('id', d.id, 'label', COALESCE(d.serial_no, d.name, '#' || d.id)) ORDER BY d.id)
+                FROM devices d WHERE d.id = ANY(k.device_ids)) AS devices
+        FROM api_keys k LEFT JOIN users u ON u.id = k.created_by
+        WHERE k.org_id = ${orgId} ORDER BY k.revoked_at NULLS FIRST, k.created_at DESC`;
+
+    // "Cihazlar" alanı: cihaz no (#12 / 12), seri no ya da kimlik (IMEI, sayaç no...) — virgül/satır ile ayrılmış
+    async function resolveDevices(orgId, text) {
+        const terms = String(text || '').split(/[\s,;]+/).map((t) => t.replace(/^#/, '').trim()).filter(Boolean);
+        const ids = [];
+        const missing = [];
+        for (const t of terms) {
+            const num = /^\d{1,9}$/.test(t) ? parseInt(t, 10) : null;
+            const [d] = await sql`
+                SELECT d.id FROM devices d
+                WHERE d.org_id = ${orgId} AND (
+                    d.id = ${num}
+                    OR lower(d.serial_no) = lower(${t})
+                    OR EXISTS (SELECT 1 FROM device_identifiers i WHERE i.device_id = d.id AND lower(i.value) = lower(${t})))
+                ORDER BY (d.id = ${num}) IS TRUE, d.id LIMIT 1`;   // seri no / kimlik eşleşmesi cihaz no'dan önce
+            if (d) { if (!ids.includes(d.id)) ids.push(d.id); } else missing.push(t);
+        }
+        return { ids, missing };
+    }
+
     app.get('/admin/api-keys', { preHandler: admin }, async (req, reply) => {
-        const keys = await sql`
-            SELECT k.*, u.username AS created_by_name FROM api_keys k LEFT JOIN users u ON u.id = k.created_by
-            WHERE k.org_id = ${req.org.id} ORDER BY k.revoked_at NULLS FIRST, k.created_at DESC`;
-        return reply.render('admin-api-keys', { title: 'API anahtarları', tab: 'api-keys', keys, newKey: null });
+        const keys = await listKeys(req.org.id);
+        // Cihaz sayfasındaki "API ile paylaş" düğmesi: ?device=ID → form önceden doldurulur
+        let preDevice = null;
+        const did = parseInt(req.query.device, 10);
+        if (did) {
+            [preDevice] = await sql`SELECT id, COALESCE(serial_no, name, '#' || id) AS label FROM devices WHERE id = ${did} AND org_id = ${req.org.id}`;
+        }
+        return reply.render('admin-api-keys', { title: 'API anahtarları', tab: 'api-keys', keys, newKey: null, preDevice: preDevice ?? null });
     });
 
     app.post('/admin/api-keys', { preHandler: admin }, async (req, reply) => {
@@ -131,15 +162,24 @@ export default async function adminRoutes(app) {
         if (!Array.isArray(scopes)) scopes = [scopes];
         scopes = scopes.filter((s) => ['read', 'write', 'ingest'].includes(s));
         if (!scopes.length) scopes = ['read'];
+        // Cihaza kısıtlı anahtar: yalnızca okuma
+        let deviceIds = null;
+        if (String(req.body.devices || '').trim()) {
+            const { ids, missing } = await resolveDevices(req.org.id, req.body.devices);
+            if (missing.length) return back(reply, '/admin/api-keys', 'error', `Cihaz bulunamadı: ${missing.join(', ')}`);
+            deviceIds = ids;
+            scopes = ['read'];
+        }
         const key = 'sdrs_' + randomToken(30);
         const [k] = await sql`
-            INSERT INTO api_keys (org_id, name, prefix, key_hash, scopes, created_by)
-            VALUES (${req.org.id}, ${name}, ${key.slice(0, 10)}, ${sha256(key)}, ${scopes}, ${req.user?.id ?? null}) RETURNING id`;
-        await audit(req, 'api_key.create', 'api_key', k.id, { name, scopes });
-        const keys = await sql`
-            SELECT k.*, u.username AS created_by_name FROM api_keys k LEFT JOIN users u ON u.id = k.created_by
-            WHERE k.org_id = ${req.org.id} ORDER BY k.revoked_at NULLS FIRST, k.created_at DESC`;
-        return reply.render('admin-api-keys', { title: 'API anahtarları', tab: 'api-keys', keys, newKey: { name, key, scopes } });
+            INSERT INTO api_keys (org_id, name, prefix, key_hash, scopes, device_ids, created_by)
+            VALUES (${req.org.id}, ${name}, ${key.slice(0, 10)}, ${sha256(key)}, ${scopes}, ${deviceIds}, ${req.user?.id ?? null}) RETURNING id`;
+        await audit(req, 'api_key.create', 'api_key', k.id, { name, scopes, device_ids: deviceIds });
+        const keys = await listKeys(req.org.id);
+        return reply.render('admin-api-keys', {
+            title: 'API anahtarları', tab: 'api-keys', keys, preDevice: null,
+            newKey: { name, key, scopes, deviceIds },
+        });
     });
 
     app.post('/admin/api-keys/:id/revoke', { preHandler: admin }, async (req, reply) => {
